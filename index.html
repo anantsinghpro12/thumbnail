@@ -30,7 +30,7 @@ h2{margin:0 0 14px;font-size:17px}
 .muted{color:var(--muted)}
 .hidden{display:none!important}
 .photo-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-.thumb{width:200px;aspect-ratio:3/4;border-radius:14px;overflow:hidden;border:1px solid var(--line);position:relative;background:repeating-conic-gradient(#161624 0 25%,#10101a 0 50%) 0 0/16px 16px;display:grid;place-items:center}
+.thumb{width:220px;aspect-ratio:3/4;border-radius:14px;overflow:hidden;border:1px solid var(--line);position:relative;background:repeating-conic-gradient(#161624 0 25%,#10101a 0 50%) 0 0/16px 16px;display:grid;place-items:center}
 .thumb img,.thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #camera{object-fit:cover!important;transform:scaleX(-1)}
 .thumb .empty{color:var(--muted);font-size:13px;text-align:center;padding:10px}
@@ -70,7 +70,7 @@ input:focus,select:focus{border-color:var(--a1);box-shadow:0 0 0 3px rgba(139,92
 @media (max-width:700px){
   .bar-inner{grid-template-columns:1fr auto}
   .bar-inner select{grid-column:span 2}
-  .thumb{width:150px}
+  .thumb{width:160px}
   .result-actions{grid-template-columns:1fr}
   .result-actions .wide{grid-column:auto}
   .result-meta select{min-width:0;width:100%}
@@ -171,8 +171,12 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyPwG-GOsE2fkHH
 const REQUEST_TIMEOUT_MS = 25000;
 const BG_TIMEOUT_MS = 90000;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-const BG_SIZE = 512;                       // Cloudflare output size (always 512 x 512)
+const BG_SIZE = 512;                          // Cloudflare output size (always 512 x 512)
+const CAPTURE_MAX_SIDE = 1600;                // photo size sent to the removal engine (sharp, but not huge)
+const CUTOUT_MAX_BYTES = 1024 * 1024;         // auto-saved cut-out stays at about 1 MB
 const DB_NAME = 'aitc-photos', DB_STORE = 'photos', SAVED_KEY = 'savedSelfie';
+const AUTO_KEY = 'aitc_auto_cutout_v1';       // auto-saved cut-out in localStorage
+const RECENT_KEY = 'aitc_recent_concepts', USAGE_KEY = 'aitc_usage';
 const FONT = "'Noto Sans Devanagari', 'Arial Black', Impact, sans-serif";
 
 /* Output formats. Values are "id|width|height". */
@@ -284,10 +288,12 @@ const CAMERAS = [
    STATE
    ===================================================================== */
 const $ = id => document.getElementById(id);
+let idCounter = 0;
+const newId = () => ++idCounter + '-' + Math.random().toString(36).slice(2, 7);
 const state = {
   saved: null,
-  current: null,      // {dataUrl, cutout, source, tinted, tintFor, _preview}
-  bg: null,           // {img, prompt}
+  current: null,      // {id, cutout (canvas), cutoutUrl (auto-saved webp), dataUrl (original photo), source}
+  bg: null,           // {id, img, prompt}
   bgAvg: null,
   analysis: null,
   result: null,       // {canvas, title, fmt}
@@ -297,6 +303,21 @@ const state = {
   fmt: null
 };
 state.fmt = parseFormat(FORMATS[5].value);
+
+/* Small cache for heavy layers (scene, portrait) so re-renders are fast. */
+const layerCache = new Map();
+function cached(key, make) {
+  if (layerCache.has(key)) return layerCache.get(key);
+  const c = make();
+  layerCache.set(key, c);
+  if (layerCache.size > 6) {
+    const first = layerCache.keys().next().value;
+    const old = layerCache.get(first);
+    old.width = 0; old.height = 0;
+    layerCache.delete(first);
+  }
+  return c;
+}
 
 /* =====================================================================
    SMALL HELPERS
@@ -334,6 +355,7 @@ function hexA(hex, a) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 function smooth(t) { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }
+function bytesOf(dataUrl) { return Math.floor((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75); }
 function loadImageFromBlob(blobOrUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -342,16 +364,24 @@ function loadImageFromBlob(blobOrUrl) {
     img.src = blobOrUrl;
   });
 }
-function compressToJpeg(source) {
+/* Scales a source to fit maxSide. Keeps detail for big photos. */
+function scaleToCanvas(source, maxSide) {
   const sw = source.naturalWidth || source.videoWidth || source.width;
   const sh = source.naturalHeight || source.videoHeight || source.height;
-  const scale = Math.min(1, 1024 / Math.max(sw, sh));
+  const s = Math.min(1, maxSide / Math.max(sw, sh));
   const c = document.createElement('canvas');
-  c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
-  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
-  let q = 0.92, url = c.toDataURL('image/jpeg', q);
-  while (Math.floor((url.length - url.indexOf(',') - 1) * 0.75) > 5 * 1024 * 1024 && q > 0.5) {
-    q = Math.round((q - 0.1) * 10) / 10;
+  c.width = Math.round(sw * s); c.height = Math.round(sh * s);
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(source, 0, 0, c.width, c.height);
+  return c;
+}
+/* Photo for processing: sharp JPEG, about 1600 px on the long side. */
+function compressToJpeg(source, maxSide = CAPTURE_MAX_SIDE, quality = 0.95) {
+  const c = scaleToCanvas(source, maxSide);
+  let q = quality, url = c.toDataURL('image/jpeg', q);
+  while (bytesOf(url) > 5 * 1024 * 1024 && q > 0.6) {
+    q = Math.round((q - 0.05) * 100) / 100;
     url = c.toDataURL('image/jpeg', q);
   }
   c.width = 0; c.height = 0;
@@ -359,7 +389,7 @@ function compressToJpeg(source) {
 }
 
 /* =====================================================================
-   SAVED SELFIE (IndexedDB only; never LocalStorage for images)
+   SAVED SELFIE (IndexedDB) AND AUTO-SAVED CUT-OUT (localStorage, about 1 MB)
    ===================================================================== */
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -389,12 +419,49 @@ async function idbWrite(key, value) {
   });
 }
 
+/* Encodes the cut-out with transparency. WebP keeps alpha and is small. */
+function encodeCutout(cut, maxSide, quality) {
+  const c = scaleToCanvas(cut, maxSide);
+  const url = c.toDataURL('image/webp', quality);
+  c.width = 0; c.height = 0;
+  return url;
+}
+/* Shrinks quality, then size, until the cut-out is at most about 1 MB. */
+function fitCutoutUnderLimit(cut) {
+  let side = 1400, q = 0.93;
+  let url = encodeCutout(cut, side, q);
+  for (let i = 0; i < 14 && bytesOf(url) > CUTOUT_MAX_BYTES; i++) {
+    if (q > 0.7) q = Math.round((q - 0.06) * 100) / 100;
+    else side = Math.round(side * 0.88);
+    url = encodeCutout(cut, side, q);
+  }
+  return url;
+}
+function autoSaveCutout(url) {
+  try {
+    localStorage.setItem(AUTO_KEY, JSON.stringify({ url, savedAt: new Date().toISOString() }));
+    return true;
+  } catch (e) {
+    toast('Browser storage is full, so the photo is kept for this session only.', 'warn', 5000);
+    return false;
+  }
+}
+function loadAutoCutout() {
+  try {
+    const rec = JSON.parse(localStorage.getItem(AUTO_KEY) || 'null');
+    return rec && rec.url ? rec : null;
+  } catch (e) { return null; }
+}
+async function cutoutFromUrl(url) {
+  const img = await loadImageFromBlob(url);
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  return c;
+}
+
 /* =====================================================================
-   BACKGROUND REMOVAL
-   Uses the same AI engine as the working background-remover tool
-   (@imgly/background-removal). It runs a matting model in the browser and
-   returns a full-resolution transparent PNG. The app then cleans the edges,
-   keeps the main person, fades the bottom edge and trims the border.
+   BACKGROUND REMOVAL (same AI engine as your working background-remover tool)
    ===================================================================== */
 let bgEngine = null;
 async function loadBgEngine() {
@@ -456,7 +523,7 @@ function keepMainPeople(a, w, h) {
   for (let i = 0; i < n; i++) if (label[i] > 0 && !keep[label[i]]) a[i] = 0;
 }
 
-/* Removes background colour spill from semi-transparent edge pixels (cyan or white halos). */
+/* Removes background colour spill from semi-transparent edge pixels. */
 function cleanEdgeColour(data, a, w, h) {
   const n = w * h;
   const core = new Float32Array(n), cr = new Float32Array(n), cg = new Float32Array(n), cb = new Float32Array(n);
@@ -475,7 +542,7 @@ function cleanEdgeColour(data, a, w, h) {
   }
 }
 
-/* Builds the trimmed cutout: applies the alpha, cleans colours, fades the bottom edge. */
+/* Builds the trimmed cut-out: applies alpha, cleans colours, fades the bottom edge. */
 function buildCutoutCanvas(src, a, w, h) {
   const full = document.createElement('canvas');
   full.width = w; full.height = h;
@@ -498,7 +565,6 @@ function buildCutoutCanvas(src, a, w, h) {
   const x0 = Math.max(0, minX - pad), y0 = Math.max(0, minY - pad);
   const x1 = Math.min(w - 1, maxX + pad), y1 = Math.min(h - 1, maxY + pad);
   const tw = x1 - x0 + 1, th = y1 - y0 + 1;
-  // Fade the bottom so a body cut off at the waist melts into the ground shadow.
   for (let y = y0; y <= y1; y++) {
     const f = smooth((y1 - y) / Math.max(1, th * 0.12));
     for (let x = x0; x <= x1; x++) { const i = (y * w + x) * 4 + 3; d[i] = Math.round(d[i] * f); }
@@ -511,7 +577,7 @@ function buildCutoutCanvas(src, a, w, h) {
   return out;
 }
 
-/* Turns a photo (Blob) into a transparent, trimmed portrait canvas. */
+/* Photo (Blob) to transparent, trimmed portrait canvas. */
 async function createTransparentPortrait(blob) {
   const removeBg = await loadBgEngine();
   const pngBlob = await removeBg(blob, {
@@ -536,7 +602,7 @@ async function createTransparentPortrait(blob) {
   const a = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) {
     const v = d[i * 4 + 3] / 255;
-    a[i] = v < 0.02 ? 0 : v > 0.97 ? 1 : smooth(v);   // keeps soft hair edges, removes faint specks
+    a[i] = v < 0.02 ? 0 : v > 0.97 ? 1 : smooth(v);
   }
   keepMainPeople(a, w, h);
   const cut = buildCutoutCanvas(src, a, w, h);
@@ -568,7 +634,7 @@ function portraitSource() {
   const cur = state.current;
   if (!cur || !cur.cutout) return null;
   if (state.bg && state.bgAvg) {
-    if (!cur.tinted || cur.tintFor !== state.bg) { cur.tinted = tintFor(cur.cutout, state.bgAvg); cur.tintFor = state.bg; }
+    if (!cur.tinted || cur.tintFor !== state.bg.id) { cur.tinted = tintFor(cur.cutout, state.bgAvg); cur.tintFor = state.bg.id; }
     return cur.tinted;
   }
   return cur.cutout;
@@ -582,10 +648,11 @@ async function setPhoto(dataUrl, source) {
   setStatus('Removing the background. The first time, the AI model downloads and may take a little longer.', null);
   try {
     const blob = await (await fetch(dataUrl)).blob();
-    const cutout = await createTransparentPortrait(blob);
-    state.current = { dataUrl, cutout, source, tinted: null, tintFor: null, _preview: null };
-    $('saveBtn').disabled = false;
-    setStatus('✓ Photo ready. Background removed. Enter a title below and click Create.', 'ok');
+    const cut = await createTransparentPortrait(blob);
+    const cutoutUrl = fitCutoutUnderLimit(cut);
+    state.current = { id: newId(), cutout: cut, cutoutUrl, dataUrl, source, tinted: null, tintFor: null };
+    autoSaveCutout(cutoutUrl);
+    setStatus('✓ Photo ready and saved on this device (about 1 MB). Enter a title below and click Create.', 'ok');
   } catch (err) {
     state.current = null;
     setStatus('Could not remove the background: ' + err.message + '. Check your internet connection and try again.', 'err');
@@ -595,19 +662,33 @@ async function setPhoto(dataUrl, source) {
     updatePhotoView();
   }
 }
+
+/* Restores the auto-saved cut-out on page load. This skips the removal step. */
+async function restoreAutoCutout() {
+  const rec = loadAutoCutout();
+  if (!rec) return;
+  try {
+    const cut = await cutoutFromUrl(rec.url);
+    state.current = { id: newId(), cutout: cut, cutoutUrl: rec.url, dataUrl: null, source: 'auto', tinted: null, tintFor: null };
+    setStatus('✓ Photo restored from this device. Enter a title below and click Create.', 'ok');
+  } catch (e) {
+    try { localStorage.removeItem(AUTO_KEY); } catch (err) {}
+  }
+}
+
 function updatePhotoView() {
   const live = !!state.stream;
   const cur = state.current;
   const img = $('photoImg');
   if (cur && !live) {
-    if (!cur._preview) cur._preview = cur.cutout.toDataURL('image/png');
-    img.src = cur._preview;
+    img.src = cur.cutoutUrl;
     img.classList.remove('hidden');
   } else img.classList.add('hidden');
   $('thumbEmpty').classList.toggle('hidden', !!cur || live);
   $('camera').classList.toggle('hidden', !live);
   $('captureBtn').classList.toggle('hidden', !live);
   $('cameraBtn').textContent = live ? 'Close camera' : 'Take selfie';
+  $('saveBtn').disabled = !cur;
   $('useSavedBtn').disabled = !state.saved;
   $('deleteSavedBtn').disabled = !state.saved;
 }
@@ -621,7 +702,7 @@ async function saveSelfie() {
   if (!state.current) return;
   if (state.saved && !confirm('Replace your saved selfie with this photo?')) return;
   try {
-    const record = { dataUrl: state.current.dataUrl, savedAt: new Date().toISOString() };
+    const record = { cutoutUrl: state.current.cutoutUrl, original: state.current.dataUrl || null, savedAt: new Date().toISOString() };
     await idbWrite(SAVED_KEY, record);
     state.saved = record;
     toast('Selfie saved on this device.', 'success');
@@ -630,23 +711,37 @@ async function saveSelfie() {
   $('deleteSavedBtn').disabled = !state.saved;
 }
 async function useSaved() {
-  if (state.saved) await setPhoto(state.saved.dataUrl, 'saved');
+  if (!state.saved) return;
+  if (state.saved.cutoutUrl) {
+    try {
+      const cut = await cutoutFromUrl(state.saved.cutoutUrl);
+      state.current = { id: newId(), cutout: cut, cutoutUrl: state.saved.cutoutUrl, dataUrl: state.saved.original || null, source: 'saved', tinted: null, tintFor: null };
+      autoSaveCutout(state.saved.cutoutUrl);
+      setStatus('✓ Saved selfie loaded. Enter a title below and click Create.', 'ok');
+      updatePhotoView();
+      return;
+    } catch (e) { /* fall through to reprocessing */ }
+  }
+  if (state.saved.original) await setPhoto(state.saved.original, 'saved');
 }
 async function deleteSaved() {
   if (!state.saved) return;
-  if (!confirm('Delete your saved selfie? This cannot be undone.')) return;
+  if (!confirm('Delete your saved selfie and the auto-saved photo on this device? This cannot be undone.')) return;
   try { await idbWrite(SAVED_KEY, null); } catch (e) {}
+  try { localStorage.removeItem(AUTO_KEY); } catch (e) {}
   state.saved = null;
-  $('useSavedBtn').disabled = true;
-  $('deleteSavedBtn').disabled = true;
   toast('Saved selfie deleted.', 'info');
+  updatePhotoView();
 }
 
 async function startCamera() {
   if (!window.isSecureContext) { toast('Camera needs HTTPS or localhost.', 'error', 6000); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Camera not supported here. Use Upload.', 'error', 6000); return; }
   try {
-    state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
   } catch (err) {
     const msgs = { NotAllowedError: 'Camera permission denied.', NotFoundError: 'No camera found. Use Upload.', NotReadableError: 'Camera is used by another app.' };
     toast(msgs[err.name] || ('Camera error: ' + err.message), 'error', 6000);
@@ -670,7 +765,7 @@ async function captureCamera() {
   const ctx = raw.getContext('2d');
   ctx.translate(raw.width, 0); ctx.scale(-1, 1);
   ctx.drawImage(v, 0, 0);
-  const url = compressToJpeg(raw);
+  const url = raw.toDataURL('image/jpeg', 0.95);
   raw.width = 0; raw.height = 0;
   stopCamera();
   await setPhoto(url, 'camera');
@@ -694,7 +789,6 @@ function analyzeTitle(title) {
   const STOP = new Set(['the','a','an','and','or','of','to','in','on','for','with','is','are','my','your','how','from','se','ka','ki','ke','ko','hai','me','mein','aur','ya','ek','kya','kaise','kaun']);
   const keywords = [...new Set(tokenizeText(title).filter(w => w.length > 2 && !STOP.has(w)))].slice(0, 6);
 
-  // Headline: first four words of the title. Remaining words become the small line.
   const words = title.replace(/[?!.,]+$/g, '').split(' ').filter(Boolean);
   const headline = words.slice(0, 4).join(' ').toUpperCase();
   const rest = words.slice(4).join(' ');
@@ -709,9 +803,6 @@ function analyzeTitle(title) {
 
   return { bestCat, icons: cat.icons, keywords, headline, sub, style, concept, palette: concept.palette, prompt: prompt.slice(0, 600) };
 }
-
-const RECENT_KEY = 'aitc_recent_concepts';
-const USAGE_KEY = 'aitc_usage';
 function pickConcept(catKey) {
   const cat = CATEGORIES[catKey];
   let recent = [];
@@ -723,8 +814,7 @@ function pickConcept(catKey) {
   let pool = all.filter(c => !recent.includes(c.key));
   if (!pool.length) pool = all;
   const pick = pool[Math.floor(Math.random() * pool.length)];
-  const next = [pick.key, ...recent].slice(0, 12);
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (e) {}
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify([pick.key, ...recent].slice(0, 12))); } catch (e) {}
   return pick;
 }
 function countRequest() {
@@ -796,14 +886,14 @@ async function requestBackground(prompt) {
     const dw = raw.naturalWidth * s, dh = raw.naturalHeight * s;
     sctx.drawImage(raw, (BG_SIZE - dw) / 2, (BG_SIZE - dh) / 2, dw, dh);
     const img = await loadImageFromBlob(sq.toDataURL('image/png'));
-    state.bg = { img, prompt };
+    state.bg = { id: newId(), img, prompt };
     state.bgAvg = averageColor(img);
-    const n = countRequest();
-    state.usageNote = `Cloudflare requests from this browser today: ${n}`;
+    state.usageNote = `Cloudflare requests from this browser today: ${countRequest()}`;
     return true;
   } catch (err) {
     const keep = ['QUOTA', 'RATE_LIMIT', 'NOT_CONFIGURED'].includes(err.code);
     toast(keep ? err.message : 'AI background unavailable. A design background is used.', 'warn', 6000);
+    state.bg = null; state.bgAvg = null;
     return false;
   } finally {
     hideOverlay();
@@ -811,41 +901,46 @@ async function requestBackground(prompt) {
 }
 
 /* =====================================================================
-   SMART LAYOUT PROFILES (one per aspect ratio, never shared)
+   LAYOUT (one profile per shape). The person is large, and the text box
+   always stops before the person's left edge.
    ===================================================================== */
 function calculateSmartLayout(W, H, cutAr) {
-  const m = Math.round(Math.min(W, H) * 0.06);
+  const m = Math.round(Math.min(W, H) * 0.05);
   const r = W / H;
   let L;
   if (r >= 1.5) {
-    // Landscape (16:9, 1.91:1): text left, person right
-    const maxW = W * (r > 1.8 ? 0.42 : 0.46);
-    const pH = Math.min(H * 0.94, maxW / cutAr), pW = pH * cutAr;
-    L = {
-      person: { x: W - pW - m * 1.4, y: H - pH, w: pW, h: pH },
-      text: { x: m, y: m, w: W * (r > 1.8 ? 0.5 : 0.52), h: H - 2 * m, valign: 'middle', align: 'left', maxH: H - 2 * m }
-    };
+    // Landscape: person on the right, large. Text fills the space to its left.
+    let ph = H * 0.96, pw = ph * cutAr;
+    const maxW = W * 0.5;
+    if (pw > maxW) { pw = maxW; ph = pw / cutAr; }
+    const px = W - pw - m;
+    const tw = Math.max(W * 0.3, px - m - m * 1.5);
+    L = { person: { x: px, y: H - ph, w: pw, h: ph },
+          text: { x: m, y: m, w: tw, h: H - 2 * m, valign: 'middle', align: 'left', maxH: H - 2 * m } };
   } else if (r >= 0.9) {
-    // Square: text top-left, person bottom-right
-    const pH = Math.min(H * 0.9, (W * 0.5) / cutAr), pW = pH * cutAr;
-    L = {
-      person: { x: W - pW - m, y: H - pH, w: pW, h: pH },
-      text: { x: m, y: m, w: W * 0.5 - m * 1.5, h: H - 2 * m, valign: 'middle', align: 'left', maxH: H - 2 * m }
-    };
+    // Square: person on the right, large.
+    let ph = H * 0.92, pw = ph * cutAr;
+    const maxW = W * 0.5;
+    if (pw > maxW) { pw = maxW; ph = pw / cutAr; }
+    const px = W - pw - m;
+    const tw = Math.max(W * 0.3, px - m - m * 1.5);
+    L = { person: { x: px, y: H - ph, w: pw, h: ph },
+          text: { x: m, y: m, w: tw, h: H - 2 * m, valign: 'middle', align: 'left', maxH: H - 2 * m } };
   } else {
-    // Portrait (4:5, 9:16): text band on top, person below
-    const top = H * (r < 0.6 ? 0.3 : 0.32);
-    const pH = Math.min(H - top - m * 0.5, (W * 0.92) / cutAr), pW = pH * cutAr;
-    L = {
-      person: { x: (W - pW) / 2, y: H - pH, w: pW, h: pH },
-      text: { x: m, y: m, w: W - 2 * m, h: top - m, valign: 'top', align: 'center', maxH: top - m }
-    };
+    // Portrait (4:5, 9:16): text band on top, person large below.
+    const top = H * (r < 0.6 ? 0.28 : 0.3);
+    let ph = H - top - m * 0.3, pw = ph * cutAr;
+    const maxW = W * 0.94;
+    if (pw > maxW) { pw = maxW; ph = pw / cutAr; }
+    L = { person: { x: (W - pw) / 2, y: H - ph, w: pw, h: ph },
+          text: { x: m, y: m, w: W - 2 * m, h: top - m, valign: 'top', align: 'center', maxH: top - m } };
   }
   const p = L.person;
+  const s = Math.min(W, H);
   L.icons = [
-    { x: p.x + p.w * 0.06, y: p.y + p.h * 0.2, s: Math.min(W, H) * 0.06 },
-    { x: p.x + p.w * 0.96, y: p.y + p.h * 0.45, s: Math.min(W, H) * 0.05 },
-    { x: p.x + p.w * 0.12, y: p.y + p.h * 0.72, s: Math.min(W, H) * 0.045 }
+    { x: p.x + p.w * 0.06, y: p.y + p.h * 0.2, s: s * 0.06 },
+    { x: p.x + p.w * 0.96, y: p.y + p.h * 0.45, s: s * 0.05 },
+    { x: p.x + p.w * 0.12, y: p.y + p.h * 0.72, s: s * 0.045 }
   ];
   return L;
 }
@@ -863,22 +958,15 @@ function drawCover(ctx, img, x, y, width, height, ox = 0, oy = 0) {
   ctx.drawImage(img, sx, sy, sw, sh, x, y, width, height);
 }
 
-/* Blurred, enlarged copy fills the whole canvas so no empty bars can show. */
-function drawBlurredBackground(ctx, W, H, img, pal) {
+/* Background scene (cached per format and layout). The AI image always covers the whole canvas. */
+function buildScene(W, H, L, pal) {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d', { alpha: false });
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = pal.dark;
   ctx.fillRect(0, 0, W, H);
-  ctx.save();
-  ctx.filter = 'blur(40px) saturate(1.2) brightness(0.8)';
-  drawCover(ctx, img, -W * 0.05, -H * 0.05, W * 1.1, H * 1.1);
-  ctx.restore();
-}
-
-function createBackgroundLayer(ctx, W, H, img, pal, L) {
-  drawBlurredBackground(ctx, W, H, img, pal);
-  ctx.save();
-  ctx.filter = 'contrast(1.08) saturate(1.15)';
-  drawCover(ctx, img, 0, 0, W, H, 0, -0.15);
-  ctx.restore();
+  if (state.bg) drawCover(ctx, state.bg.img, 0, 0, W, H, 0, -0.15);
   // Light from the person's side
   const p = L.person;
   const glow = ctx.createRadialGradient(p.x + p.w / 2, p.y + p.h * 0.35, 0, p.x + p.w / 2, p.y + p.h * 0.35, Math.max(p.w, p.h) * 0.9);
@@ -894,6 +982,33 @@ function createBackgroundLayer(ctx, W, H, img, pal, L) {
   const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.75);
   v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.5)');
   ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  return c;
+}
+
+/* Person layer (cached): ground shadow, rim glow and the photo itself. */
+function buildPortraitLayer(W, H, L, pal) {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  const src = portraitSource();
+  if (!src) return c;
+  const p = L.person;
+  ctx.save();
+  ctx.filter = 'blur(14px)';
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath(); ctx.ellipse(p.x + p.w / 2, p.y + p.h - 4, p.w * 0.36, Math.max(10, p.h * 0.02), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = pal.light; ctx.shadowBlur = Math.max(18, p.w * 0.04);
+  ctx.globalAlpha = 0.7;
+  ctx.drawImage(src, p.x, p.y, p.w, p.h);
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 6;
+  ctx.drawImage(src, p.x, p.y, p.w, p.h);
+  ctx.restore();
+  return c;
 }
 
 /* Small icons drawn with Canvas shapes (no extra AI calls). */
@@ -937,7 +1052,6 @@ function drawIcon(ctx, kind, x, y, s, pal) {
     ctx.beginPath(); ctx.moveTo(x, y - s * 0.6); ctx.quadraticCurveTo(x - s, y - s * 0.8, x - s, y - s * 0.2); ctx.lineTo(x - s, y + s * 0.6); ctx.quadraticCurveTo(x - s * 0.5, y + s * 0.4, x, y + s * 0.6); ctx.closePath(); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x, y - s * 0.6); ctx.quadraticCurveTo(x + s, y - s * 0.8, x + s, y - s * 0.2); ctx.lineTo(x + s, y + s * 0.6); ctx.quadraticCurveTo(x + s * 0.5, y + s * 0.4, x, y + s * 0.6); ctx.closePath(); ctx.fill();
   } else {
-    // spark (default)
     ctx.fillStyle = pal.accent;
     ctx.beginPath();
     ctx.moveTo(x, y - s); ctx.quadraticCurveTo(x, y, x + s, y); ctx.quadraticCurveTo(x, y, x, y + s);
@@ -954,27 +1068,6 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-
-/* Draws the person with a light rim glow and a ground shadow. */
-function drawPortrait(ctx, L, pal) {
-  const src = portraitSource();
-  if (!src) return;
-  const p = L.person;
-  ctx.save();
-  ctx.filter = 'blur(14px)';
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.beginPath(); ctx.ellipse(p.x + p.w / 2, p.y + p.h - 4, p.w * 0.36, Math.max(10, p.h * 0.02), 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  ctx.save();
-  ctx.shadowColor = pal.light; ctx.shadowBlur = Math.max(18, p.w * 0.05);
-  ctx.globalAlpha = 0.7;
-  ctx.drawImage(src, p.x, p.y, p.w, p.h);
-  ctx.restore();
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 6;
-  ctx.drawImage(src, p.x, p.y, p.w, p.h);
-  ctx.restore();
 }
 
 function wrapWords(ctx, words, maxW) {
@@ -1073,9 +1166,7 @@ function drawResponsiveHeadline(ctx, L, analysis, pal) {
   const headH = layout.lines.length * layout.lh;
   const subH = sub ? sub.lines.length * sub.lh + layout.px * 0.25 : 0;
   const total = headH + subH;
-  let y;
-  if (t.valign === 'top') y = t.y;
-  else y = t.y + (t.h - total) / 2;
+  const y = t.valign === 'top' ? t.y : t.y + (t.h - total) / 2;
 
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
@@ -1113,12 +1204,12 @@ function drawResponsiveHeadline(ctx, L, analysis, pal) {
   }
 }
 
-/* Subtle finishing: film grain. */
+/* Subtle film grain. */
 function applyFinish(ctx, W, H, seedKey) {
   ctx.save();
   let seed = 0; for (let i = 0; i < seedKey.length; i++) seed = (seed * 31 + seedKey.charCodeAt(i)) >>> 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  for (let i = 0; i < 1800; i++) {
+  for (let i = 0; i < 1400; i++) {
     ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
     ctx.fillRect(rnd() * W, rnd() * H, 2, 2);
   }
@@ -1139,19 +1230,25 @@ function validateCanvasDimensions(canvas, W, H) {
   return '';
 }
 
-/* Builds the final image at the exact selected size. */
+/* Builds the final image at the exact selected size. Heavy layers come from the cache. */
 function composeFinal(fmt, analysis) {
   const W = fmt.w, H = fmt.h;
-  const canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d', { alpha: false });
   const cut = state.current.cutout;
   const L = calculateSmartLayout(W, H, cut.width / cut.height);
   const pal = analysis.palette;
+  const bgId = state.bg ? state.bg.id : 'none';
+  const pKey = `${L.person.x | 0},${L.person.y | 0},${L.person.w | 0},${L.person.h | 0}`;
 
-  createBackgroundLayer(ctx, W, H, state.bg.img, pal, L);
+  const scene = cached(`scene|${bgId}|${W}x${H}|${pal.name}|${pKey}`, () => buildScene(W, H, L, pal));
+  const layer = cached(`portrait|${state.current.id}|${bgId}|${W}x${H}|${pKey}|${pal.light}`, () => buildPortraitLayer(W, H, L, pal));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(scene, 0, 0);
   drawTopicGraphics(ctx, L, analysis.icons, pal);
-  drawPortrait(ctx, L, pal);
+  ctx.drawImage(layer, 0, 0);
   drawResponsiveHeadline(ctx, L, analysis, pal);
   applyFinish(ctx, W, H, fmt.id + W + H + analysis.headline);
   return canvas;
@@ -1201,7 +1298,7 @@ async function createThumbnail() {
 /* Re-runs the composition at a new size (no Cloudflare call). */
 async function renderResult(fmt, title) {
   showOverlay('Composing your image at ' + fmt.w + ' × ' + fmt.h + '…', 80);
-  await sleep(30);
+  await sleep(20);
   const canvas = composeFinal(fmt, state.analysis);
   const problem = validateCanvasDimensions(canvas, fmt.w, fmt.h);
   if (problem) toast(problem, 'warn', 6000);
@@ -1277,7 +1374,7 @@ function exportPNG() {
 }
 function exportJPG() {
   if (!state.result) return;
-  exportImage(state.result.canvas, 'image/jpeg', 0.93, fileName('jpg'));
+  exportImage(state.result.canvas, 'image/jpeg', 0.95, fileName('jpg'));
 }
 
 /* =====================================================================
@@ -1342,7 +1439,7 @@ function bindEvents() {
     const f = readFormatFromSelect($('fmtSelect'));
     if (!f.error) state.fmt = f;
     $('customRow').classList.toggle('hidden', !$('fmtSelect').value.startsWith('custom'));
-    $('fmtSelectResult').value = $('fmtSelect').value.startsWith('custom') ? $('fmtSelectResult').value : $('fmtSelect').value;
+    if (!$('fmtSelect').value.startsWith('custom')) $('fmtSelectResult').value = $('fmtSelect').value;
   });
   $('fmtSelectResult').addEventListener('change', changeResultFormat);
   $('titleInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); createThumbnail(); } });
@@ -1362,6 +1459,7 @@ async function init() {
   fillFormatMenus();
   bindEvents();
   await loadSaved();
+  await restoreAutoCutout();
   updatePhotoView();
   route();
   checkBackend();
