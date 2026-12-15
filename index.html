@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07070d">
+<title>AI Thumbnail Creator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+Devanagari:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07070d;--card:rgba(20,20,34,.8);--line:rgba(255,255,255,.1);--text:#eef0ff;--muted:#9aa0c3;--a1:#8b5cf6;--a2:#22d3ee;--a3:#f472b6}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,'Noto Sans Devanagari',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;overflow-x:hidden;padding-bottom:150px}
+.bg-glow{position:fixed;inset:-20%;pointer-events:none;z-index:0;background:radial-gradient(circle at 20% 10%,rgba(139,92,246,.22),transparent 40%),radial-gradient(circle at 85% 20%,rgba(34,211,238,.16),transparent 40%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.topbar{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px clamp(14px,4vw,32px);backdrop-filter:blur(14px);background:rgba(7,7,13,.7);border-bottom:1px solid var(--line)}
+.brand{font-weight:800}
+.brand span{background:linear-gradient(90deg,var(--a2),var(--a1));-webkit-background-clip:text;background-clip:text;color:transparent}
+.pill{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap;display:inline-block}
+.pill.ok{color:#86efac;border-color:rgba(34,197,94,.4)}
+.pill.off{color:#fcd34d;border-color:rgba(245,158,11,.4)}
+.view{display:none;position:relative;z-index:1}
+.view.active{display:block}
+.wrap{max-width:860px;margin:0 auto;padding:clamp(14px,3vw,28px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2.5vw,24px);box-shadow:0 16px 50px rgba(0,0,0,.3);animation:rise .4s ease both}
+h2{margin:0 0 14px;font-size:17px}
+.muted{color:var(--muted)}
+.hidden{display:none!important}
+.photo-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.thumb{width:200px;aspect-ratio:3/4;border-radius:14px;overflow:hidden;border:1px solid var(--line);position:relative;background:repeating-conic-gradient(#161624 0 25%,#10101a 0 50%) 0 0/16px 16px;display:grid;place-items:center}
+.thumb img,.thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#camera{object-fit:cover!important;transform:scaleX(-1)}
+.thumb .empty{color:var(--muted);font-size:13px;text-align:center;padding:10px}
+.photo-btns{display:flex;flex-direction:column;gap:8px;flex:1;min-width:200px}
+.btn{appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);padding:11px 16px;border-radius:12px;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .15s,background .2s;text-align:center}
+.btn:hover{background:rgba(255,255,255,.12);transform:translateY(-1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn-primary{background:linear-gradient(135deg,var(--a1),var(--a3));border:none;box-shadow:0 8px 24px rgba(139,92,246,.35);color:#fff}
+.btn-danger{background:rgba(239,68,68,.12);color:#fecaca;border-color:rgba(239,68,68,.35)}
+.file{cursor:pointer;position:relative}
+.status{font-size:13px;margin:12px 0 0;color:var(--muted)}
+.status.ok{color:#86efac}
+.status.err{color:#fca5a5}
+.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(10,10,18,.94);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:14px clamp(14px,4vw,28px) calc(14px + env(safe-area-inset-bottom))}
+.bar-inner{max-width:860px;margin:0 auto;display:grid;grid-template-columns:1fr auto 210px;gap:10px;align-items:center}
+input[type=text],input[type=number],select{width:100%;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.4);color:#fff;padding:12px 14px;font:inherit;font-size:15px;outline:none}
+input:focus,select:focus{border-color:var(--a1);box-shadow:0 0 0 3px rgba(139,92,246,.25)}
+.title-input{font-size:16px;font-weight:600}
+.custom-row{position:fixed;left:0;right:0;bottom:112px;display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--muted);z-index:6}
+.custom-row input{width:110px}
+.create-btn{padding:13px 22px;font-size:16px;white-space:nowrap}
+.preview-wrap{display:grid;place-items:center;background:repeating-conic-gradient(#161624 0 25%,#10101a 0 50%) 0 0/18px 18px;border-radius:14px;padding:12px}
+#resultCanvas{max-width:100%;height:auto;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.55)}
+.result-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.result-actions .wide{grid-column:span 2}
+.result-head{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.result-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.result-meta select{width:auto;min-width:260px}
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(5,5,10,.82);backdrop-filter:blur(5px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center}
+.spinner{width:52px;height:52px;border-radius:50%;border:4px solid rgba(255,255,255,.12);border-top-color:var(--a2);border-right-color:var(--a1);animation:spin .9s linear infinite}
+.progress{width:min(340px,80vw);height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+#progressBar{height:100%;width:0;background:linear-gradient(90deg,var(--a2),var(--a3));transition:width .3s}
+.toasts{position:fixed;right:14px;top:70px;z-index:60;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 28px))}
+.toast{padding:11px 14px;border-radius:12px;background:#15152a;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.4);transform:translateY(-6px);opacity:0;transition:.3s;font-size:14px}
+.toast.show{transform:none;opacity:1}
+.toast.success{border-color:rgba(34,197,94,.5)}.toast.error{border-color:rgba(239,68,68,.6)}.toast.warn{border-color:rgba(245,158,11,.6)}
+@media (max-width:700px){
+  .bar-inner{grid-template-columns:1fr auto}
+  .bar-inner select{grid-column:span 2}
+  .thumb{width:150px}
+  .result-actions{grid-template-columns:1fr}
+  .result-actions .wide{grid-column:auto}
+  .result-meta select{min-width:0;width:100%}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+
+<header class="topbar">
+  <div class="brand">AI <span>Thumbnail</span> Creator</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <span id="backendPill" class="pill">Backend: checking…</span>
+    <span id="cfPill" class="pill">Cloudflare: checking…</span>
+  </div>
+</header>
+
+<!-- ================= CREATE VIEW ================= -->
+<section id="view-create" class="view active">
+  <div class="wrap">
+    <div class="card">
+      <h2>Your photo</h2>
+      <div class="photo-row">
+        <div class="thumb">
+          <img id="photoImg" class="hidden" alt="Your photo without background">
+          <div id="thumbEmpty" class="empty">No photo yet</div>
+          <video id="camera" class="hidden" playsinline muted></video>
+        </div>
+        <div class="photo-btns">
+          <label class="btn file">Upload photo<input id="uploadInput" type="file" accept="image/*" hidden></label>
+          <button id="cameraBtn" class="btn" type="button">Take selfie</button>
+          <button id="captureBtn" class="btn btn-primary hidden" type="button">Capture</button>
+          <button id="useSavedBtn" class="btn" type="button" disabled>Use saved selfie</button>
+          <button id="saveBtn" class="btn" type="button" disabled>Save as my selfie</button>
+          <button id="deleteSavedBtn" class="btn btn-danger" type="button" disabled>Delete saved selfie</button>
+        </div>
+      </div>
+      <p id="photoStatus" class="status">Use a clear face photo. The background is removed on your device, and the photo is never uploaded.</p>
+    </div>
+  </div>
+
+  <div class="bottombar">
+    <div class="bar-inner">
+      <input id="titleInput" class="title-input" type="text" maxlength="150" placeholder="Video title, e.g. AI se paise kamaye" autocomplete="off">
+      <button id="createBtn" class="btn btn-primary create-btn" type="button">✨ Create</button>
+      <select id="fmtSelect"></select>
+    </div>
+  </div>
+  <div id="customRow" class="custom-row hidden">
+    <span>Width</span><input id="cw" type="number" min="240" max="4096" value="1080">
+    <span>Height</span><input id="ch" type="number" min="240" max="4096" value="1080">
+  </div>
+</section>
+
+<!-- ================= RESULT VIEW ================= -->
+<section id="view-result" class="view">
+  <div class="wrap">
+    <div class="result-head">
+      <button id="backBtn" class="btn" type="button">← Back</button>
+      <h2 style="margin:0">Your image</h2>
+    </div>
+    <div class="card">
+      <div class="preview-wrap"><canvas id="resultCanvas" width="1280" height="720"></canvas></div>
+      <div class="result-meta">
+        <span class="muted" style="font-size:13px">Format</span>
+        <select id="fmtSelectResult"></select>
+      </div>
+      <div class="result-actions">
+        <button id="dlPngBtn" class="btn btn-primary" type="button">Download PNG</button>
+        <button id="dlJpgBtn" class="btn" type="button">Download JPG</button>
+        <button id="newDesignBtn" class="btn wide" type="button">New design (new AI background)</button>
+        <button id="newBtn" class="btn wide" type="button">Create another</button>
+      </div>
+      <p id="resultInfo" class="status"></p>
+    </div>
+  </div>
+</section>
+
+<div id="overlay" class="overlay hidden" role="status" aria-live="polite">
+  <div class="spinner"></div>
+  <p id="overlayText">Working…</p>
+  <div class="progress"><div id="progressBar"></div></div>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   CONFIGURATION: paste your deployed Apps Script Web App URL.
+   It must start with https://script.google.com/ and end with /exec.
+   No Cloudflare keys go in this file.
+   ===================================================================== */
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyPwG-GOsE2fkHHCFJ5ENGjY6KjF6Zke7sxvqt781rhyBurz-lPIBKCL0EijUmE_B0tmA/exec';
+
+const REQUEST_TIMEOUT_MS = 25000;
+const BG_TIMEOUT_MS = 90000;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const BG_SIZE = 512;                       // Cloudflare output size (always 512 x 512)
+const DB_NAME = 'aitc-photos', DB_STORE = 'photos', SAVED_KEY = 'savedSelfie';
+const FONT = "'Noto Sans Devanagari', 'Arial Black', Impact, sans-serif";
+
+/* Output formats. Values are "id|width|height". */
+const FORMATS = [
+  { value: 'youtube-thumbnail|1280|720', label: 'YouTube Thumbnail (1280 × 720)' },
+  { value: 'youtube-shorts|1080|1920', label: 'YouTube Shorts (1080 × 1920)' },
+  { value: 'instagram-reel|1080|1920', label: 'Instagram Reel / Story (1080 × 1920)' },
+  { value: 'instagram-portrait|1080|1350', label: 'Instagram Portrait (1080 × 1350)' },
+  { value: 'instagram-square|1080|1080', label: 'Instagram / Facebook Square (1080 × 1080)' },
+  { value: 'facebook-landscape|1200|630', label: 'Facebook Landscape (1200 × 630)' },
+  { value: 'custom|0|0', label: 'Custom size…' }
+];
+
+/* Topic categories: keywords, scene ideas and which text styles suit them. */
+const CATEGORIES = {
+  education: {
+    name: 'Education', words: ['exam','marks','result','padhai','study','school','college','test','paper','student','class','pass','fail','padhna'],
+    scenes: [
+      'classroom desk with stacked textbooks, notebooks and a glowing desk lamp',
+      'examination hall with rows of wooden desks and soft morning light through tall windows',
+      'study table with laptop, highlighter pens, sticky notes and an open book'
+    ],
+    icons: ['book', 'spark', 'up'], styles: ['3d', 'neon'], phrase: 'Step by step samjhaya'
+  },
+  finance: {
+    name: 'Money', words: ['paise','paisa','money','income','earn','kamaye','salary','invest','bank','profit','rupee','₹','loan','bachat','savings','bachao'],
+    scenes: [
+      'desk with a laptop showing a rising earnings dashboard, gold coins and banknotes',
+      'city skyline at night with floating rupee and dollar symbols and glowing growth charts',
+      'modern workspace with a phone showing a money app, stacked notes and warm bokeh lights'
+    ],
+    icons: ['money', 'coin', 'up'], styles: ['3d', 'box'], phrase: 'Ghar baithe ka tarika'
+  },
+  tech: {
+    name: 'Technology and AI', words: ['ai','tech','app','phone','coding','code','software','laptop','robot','internet','website','chatgpt'],
+    scenes: [
+      'futuristic AI interface with a glowing neural network and circuit lines',
+      'holographic computer screens with streams of code in a dark modern room',
+      'abstract glowing microchip and data streams inside a dark server room'
+    ],
+    icons: ['chip', 'spark', 'up'], styles: ['neon', 'box'], phrase: 'Naya AI tool'
+  },
+  health: {
+    name: 'Health', words: ['health','fitness','gym','diet','weight','yoga','doctor','workout','exercise'],
+    scenes: [
+      'bright clean wellness studio with plants, water bottle and soft daylight',
+      'modern gym with dramatic light beams and fresh green accents'
+    ],
+    icons: ['spark', 'up', 'spark'], styles: ['shadow', '3d'], phrase: 'Roz ki aadat'
+  },
+  business: {
+    name: 'Business', words: ['business','startup','shop','sales','customer','dhandha','vyapar','brand','market','office','company'],
+    scenes: [
+      'modern office with glass windows, a laptop and a rising sales chart on a wall screen',
+      'entrepreneur workspace with a whiteboard, coffee cup and warm city lights'
+    ],
+    icons: ['up', 'chip', 'spark'], styles: ['shadow', 'box'], phrase: 'Business ka asli tarika'
+  },
+  travel: {
+    name: 'Travel', words: ['travel','trip','india','goa','mountain','beach','visit','tour','ghumna','holiday'],
+    scenes: [
+      'scenic mountain valley at golden hour with soft clouds and a winding road',
+      'tropical beach at sunset with glowing sky and gentle waves'
+    ],
+    icons: ['spark', 'up', 'spark'], styles: ['3d', 'shadow'], phrase: 'Poori trip ka plan'
+  },
+  food: {
+    name: 'Food', words: ['food','recipe','cooking','khana','street','restaurant','cook','kitchen'],
+    scenes: [
+      'warm kitchen table with fresh colourful ingredients and soft bokeh lights',
+      'street food stall at dusk with glowing lanterns and steam rising'
+    ],
+    icons: ['spark', 'spark', 'up'], styles: ['3d', 'box'], phrase: 'Asan recipe'
+  },
+  news: {
+    name: 'News and warnings', words: ['news','breaking','update','warning','alert','scam','fraud','truth','sach','secret'],
+    scenes: [
+      'dark newsroom background with a glowing wall of screens and red accent lights',
+      'dramatic night city street with rain reflections and red warning light'
+    ],
+    icons: ['spark', 'up', 'spark'], styles: ['box', 'neon'], phrase: 'Poori sachchai'
+  },
+  general: {
+    name: 'General', words: [],
+    scenes: [
+      'abstract studio backdrop with glowing light shapes and soft depth',
+      'cinematic gradient stage with floating light particles'
+    ],
+    icons: ['spark', 'up', 'spark'], styles: ['3d', 'neon'], phrase: 'Poori video dekho'
+  }
+};
+
+const PALETTES = [
+  { name: 'teal and gold', dark: '#04201f', light: '#2dd4bf', accent: '#facc15', hl: '#fde047', hlTop: '#fff7b0', bottom: '#fde68a', depth: '#5b3a02', outline: '#021a19' },
+  { name: 'violet and magenta', dark: '#120520', light: '#a855f7', accent: '#f0abfc', hl: '#f472b6', hlTop: '#fbcfe8', bottom: '#e9d5ff', depth: '#4c1d95', outline: '#0b0214' },
+  { name: 'burnt orange and navy', dark: '#0b1224', light: '#fb923c', accent: '#fb923c', hl: '#fdba74', hlTop: '#ffedd5', bottom: '#fed7aa', depth: '#7c2d12', outline: '#050912' },
+  { name: 'emerald and white', dark: '#052e1c', light: '#34d399', accent: '#34d399', hl: '#86efac', hlTop: '#dcfce7', bottom: '#f0fdf4', depth: '#065f46', outline: '#021a10' },
+  { name: 'crimson and black', dark: '#110606', light: '#ef4444', accent: '#f87171', hl: '#fca5a5', hlTop: '#fee2e2', bottom: '#fecaca', depth: '#7f1d1d', outline: '#000000' },
+  { name: 'cyan and indigo', dark: '#050a1f', light: '#22d3ee', accent: '#22d3ee', hl: '#67e8f9', hlTop: '#cffafe', bottom: '#a5f3fc', depth: '#1e3a8a', outline: '#020617' }
+];
+const CAMERAS = [
+  'wide establishing shot',
+  'close-up with shallow depth of field',
+  'low angle dramatic shot',
+  'overhead view with clean composition'
+];
+
+/* =====================================================================
+   STATE
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const state = {
+  saved: null,
+  current: null,      // {dataUrl, cutout, source, tinted, tintFor, _preview}
+  bg: null,           // {img, prompt}
+  bgAvg: null,
+  analysis: null,
+  result: null,       // {canvas, title, fmt}
+  stream: null,
+  busy: false,
+  usageNote: '',
+  fmt: null
+};
+state.fmt = parseFormat(FORMATS[5].value);
+
+/* =====================================================================
+   SMALL HELPERS
+   ===================================================================== */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const getTitle = () => $('titleInput').value.replace(/\s+/g, ' ').trim();
+const slug = t => (t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40).replace(/^-|-$/g, '')) || 'thumbnail';
+function parseFormat(value) {
+  const [id, w, h] = value.split('|');
+  const label = (FORMATS.find(f => f.value === value) || {}).label || 'Custom';
+  return { id, w: Number(w), h: Number(h), label, value };
+}
+function toast(message, type = 'info', ms = 3800) {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = message;
+  $('toasts').appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, ms);
+}
+function showOverlay(text, pct) {
+  $('overlay').classList.remove('hidden');
+  $('overlayText').textContent = text;
+  $('progressBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
+}
+function hideOverlay() { $('overlay').classList.add('hidden'); }
+function setStatus(text, kind) {
+  const el = $('photoStatus');
+  el.className = 'status' + (kind === 'ok' ? ' ok' : kind === 'err' ? ' err' : '');
+  el.textContent = text;
+}
+function hexA(hex, a) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function smooth(t) { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }
+function loadImageFromBlob(blobOrUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Image failed to load'));
+    img.src = blobOrUrl;
+  });
+}
+function compressToJpeg(source) {
+  const sw = source.naturalWidth || source.videoWidth || source.width;
+  const sh = source.naturalHeight || source.videoHeight || source.height;
+  const scale = Math.min(1, 1024 / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
+  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+  let q = 0.92, url = c.toDataURL('image/jpeg', q);
+  while (Math.floor((url.length - url.indexOf(',') - 1) * 0.75) > 5 * 1024 * 1024 && q > 0.5) {
+    q = Math.round((q - 0.1) * 10) / 10;
+    url = c.toDataURL('image/jpeg', q);
+  }
+  c.width = 0; c.height = 0;
+  return url;
+}
+
+/* =====================================================================
+   SAVED SELFIE (IndexedDB only; never LocalStorage for images)
+   ===================================================================== */
+function openDB() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('IndexedDB not available')); return; }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbGet(key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const q = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key);
+    q.onsuccess = () => resolve(q.result || null);
+    q.onerror = () => reject(q.error);
+  });
+}
+async function idbWrite(key, value) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    if (value === null) tx.objectStore(DB_STORE).delete(key);
+    else tx.objectStore(DB_STORE).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/* =====================================================================
+   BACKGROUND REMOVAL
+   Uses the same AI engine as the working background-remover tool
+   (@imgly/background-removal). It runs a matting model in the browser and
+   returns a full-resolution transparent PNG. The app then cleans the edges,
+   keeps the main person, fades the bottom edge and trims the border.
+   ===================================================================== */
+let bgEngine = null;
+async function loadBgEngine() {
+  if (!bgEngine) {
+    const mod = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
+    bgEngine = mod.removeBackground || mod.default;
+    if (typeof bgEngine !== 'function') throw new Error('The AI background engine did not load. Refresh and try again.');
+  }
+  return bgEngine;
+}
+
+/* Fast running box blur (O(n), any radius). */
+function boxBlur(src, w, h, r) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), d = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += src[o + Math.min(w - 1, Math.max(0, k))];
+    for (let x = 0; x < w; x++) {
+      tmp[o + x] = s / d;
+      s += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let k = -r; k <= r; k++) s += tmp[Math.min(h - 1, Math.max(0, k)) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = s / d;
+      s += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+  return out;
+}
+
+/* Keeps the main person and removes small separate specks. */
+function keepMainPeople(a, w, h) {
+  const n = w * h;
+  const label = new Int32Array(n), queue = new Int32Array(n), sizes = [0];
+  let current = 0;
+  for (let s = 0; s < n; s++) {
+    if (label[s] || a[s] < 0.5) continue;
+    current++;
+    let head = 0, tail = 0, size = 0;
+    queue[tail++] = s; label[s] = current;
+    while (head < tail) {
+      const p = queue[head++]; size++;
+      const x = p % w, y = (p - x) / w;
+      if (x > 0 && !label[p - 1] && a[p - 1] >= 0.5) { label[p - 1] = current; queue[tail++] = p - 1; }
+      if (x < w - 1 && !label[p + 1] && a[p + 1] >= 0.5) { label[p + 1] = current; queue[tail++] = p + 1; }
+      if (y > 0 && !label[p - w] && a[p - w] >= 0.5) { label[p - w] = current; queue[tail++] = p - w; }
+      if (y < h - 1 && !label[p + w] && a[p + w] >= 0.5) { label[p + w] = current; queue[tail++] = p + w; }
+    }
+    sizes.push(size);
+  }
+  if (current === 0) return;
+  const biggest = Math.max(...sizes);
+  const keep = new Uint8Array(current + 1);
+  for (let i = 1; i <= current; i++) keep[i] = sizes[i] >= biggest * 0.05 ? 1 : 0;
+  for (let i = 0; i < n; i++) if (label[i] > 0 && !keep[label[i]]) a[i] = 0;
+}
+
+/* Removes background colour spill from semi-transparent edge pixels (cyan or white halos). */
+function cleanEdgeColour(data, a, w, h) {
+  const n = w * h;
+  const core = new Float32Array(n), cr = new Float32Array(n), cg = new Float32Array(n), cb = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (a[i] > 0.9) { core[i] = 1; cr[i] = data[i * 4]; cg[i] = data[i * 4 + 1]; cb[i] = data[i * 4 + 2]; }
+  }
+  const wBlur = boxBlur(core, w, h, 8);
+  const rBlur = boxBlur(cr, w, h, 8), gBlur = boxBlur(cg, w, h, 8), bBlur = boxBlur(cb, w, h, 8);
+  for (let i = 0; i < n; i++) {
+    if (a[i] <= 0.02 || a[i] >= 0.9) continue;
+    const wt = Math.max(wBlur[i], 1e-4);
+    const k = 0.7 * (1 - a[i] / 0.9);
+    data[i * 4]     = data[i * 4] * (1 - k) + (rBlur[i] / wt) * k;
+    data[i * 4 + 1] = data[i * 4 + 1] * (1 - k) + (gBlur[i] / wt) * k;
+    data[i * 4 + 2] = data[i * 4 + 2] * (1 - k) + (bBlur[i] / wt) * k;
+  }
+}
+
+/* Builds the trimmed cutout: applies the alpha, cleans colours, fades the bottom edge. */
+function buildCutoutCanvas(src, a, w, h) {
+  const full = document.createElement('canvas');
+  full.width = w; full.height = h;
+  const fx = full.getContext('2d', { willReadFrequently: true });
+  fx.drawImage(src, 0, 0);
+  const id = fx.getImageData(0, 0, w, h), d = id.data;
+  cleanEdgeColour(d, a, w, h);
+  let minX = w, minY = h, maxX = 0, maxY = 0;
+  for (let i = 0; i < w * h; i++) {
+    const v = Math.round(Math.min(1, Math.max(0, a[i])) * 255);
+    d[i * 4 + 3] = v;
+    if (v > 12) {
+      const x = i % w, y = (i - x) / w;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX <= minX || maxY <= minY) { fx.putImageData(id, 0, 0); return full; }
+  const pad = 4;
+  const x0 = Math.max(0, minX - pad), y0 = Math.max(0, minY - pad);
+  const x1 = Math.min(w - 1, maxX + pad), y1 = Math.min(h - 1, maxY + pad);
+  const tw = x1 - x0 + 1, th = y1 - y0 + 1;
+  // Fade the bottom so a body cut off at the waist melts into the ground shadow.
+  for (let y = y0; y <= y1; y++) {
+    const f = smooth((y1 - y) / Math.max(1, th * 0.12));
+    for (let x = x0; x <= x1; x++) { const i = (y * w + x) * 4 + 3; d[i] = Math.round(d[i] * f); }
+  }
+  fx.putImageData(id, 0, 0);
+  const out = document.createElement('canvas');
+  out.width = tw; out.height = th;
+  out.getContext('2d').drawImage(full, x0, y0, tw, th, 0, 0, tw, th);
+  full.width = 0; full.height = 0;
+  return out;
+}
+
+/* Turns a photo (Blob) into a transparent, trimmed portrait canvas. */
+async function createTransparentPortrait(blob) {
+  const removeBg = await loadBgEngine();
+  const pngBlob = await removeBg(blob, {
+    model: 'medium',
+    output: { format: 'image/png', quality: 1 },
+    progress: (key, current, total) => {
+      if (total > 0) {
+        const pct = 25 + Math.round(current / total * 60);
+        showOverlay(key === 'compute:inference' ? 'AI is detecting the subject and its outline…' : 'Preparing the AI model (first time only)…', pct);
+      }
+    }
+  });
+  showOverlay('Cleaning the edges…', 90);
+  const bmp = await createImageBitmap(pngBlob);
+  const w = bmp.width, h = bmp.height;
+  const src = document.createElement('canvas');
+  src.width = w; src.height = h;
+  const sctx = src.getContext('2d', { willReadFrequently: true });
+  sctx.drawImage(bmp, 0, 0);
+  bmp.close && bmp.close();
+  const d = sctx.getImageData(0, 0, w, h).data;
+  const a = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const v = d[i * 4 + 3] / 255;
+    a[i] = v < 0.02 ? 0 : v > 0.97 ? 1 : smooth(v);   // keeps soft hair edges, removes faint specks
+  }
+  keepMainPeople(a, w, h);
+  const cut = buildCutoutCanvas(src, a, w, h);
+  src.width = 0; src.height = 0;
+  return cut;
+}
+
+function averageColor(img) {
+  const c = document.createElement('canvas');
+  c.width = 8; c.height = 8;
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0, 8, 8);
+  const d = x.getImageData(0, 0, 8, 8).data;
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < 64; i++) { r += d[i * 4]; g += d[i * 4 + 1]; b += d[i * 4 + 2]; }
+  return { r: Math.round(r / 64), g: Math.round(g / 64), b: Math.round(b / 64) };
+}
+function tintFor(cut, avg) {
+  const c = document.createElement('canvas');
+  c.width = cut.width; c.height = cut.height;
+  const x = c.getContext('2d');
+  x.drawImage(cut, 0, 0);
+  x.globalCompositeOperation = 'source-atop';
+  x.fillStyle = `rgba(${avg.r},${avg.g},${avg.b},0.1)`;
+  x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+function portraitSource() {
+  const cur = state.current;
+  if (!cur || !cur.cutout) return null;
+  if (state.bg && state.bgAvg) {
+    if (!cur.tinted || cur.tintFor !== state.bg) { cur.tinted = tintFor(cur.cutout, state.bgAvg); cur.tintFor = state.bg; }
+    return cur.tinted;
+  }
+  return cur.cutout;
+}
+
+/* =====================================================================
+   PHOTO INPUT
+   ===================================================================== */
+async function setPhoto(dataUrl, source) {
+  showOverlay('Removing the background on your device…', 10);
+  setStatus('Removing the background. The first time, the AI model downloads and may take a little longer.', null);
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    const cutout = await createTransparentPortrait(blob);
+    state.current = { dataUrl, cutout, source, tinted: null, tintFor: null, _preview: null };
+    $('saveBtn').disabled = false;
+    setStatus('✓ Photo ready. Background removed. Enter a title below and click Create.', 'ok');
+  } catch (err) {
+    state.current = null;
+    setStatus('Could not remove the background: ' + err.message + '. Check your internet connection and try again.', 'err');
+    toast('Background removal failed: ' + err.message, 'error', 7000);
+  } finally {
+    hideOverlay();
+    updatePhotoView();
+  }
+}
+function updatePhotoView() {
+  const live = !!state.stream;
+  const cur = state.current;
+  const img = $('photoImg');
+  if (cur && !live) {
+    if (!cur._preview) cur._preview = cur.cutout.toDataURL('image/png');
+    img.src = cur._preview;
+    img.classList.remove('hidden');
+  } else img.classList.add('hidden');
+  $('thumbEmpty').classList.toggle('hidden', !!cur || live);
+  $('camera').classList.toggle('hidden', !live);
+  $('captureBtn').classList.toggle('hidden', !live);
+  $('cameraBtn').textContent = live ? 'Close camera' : 'Take selfie';
+  $('useSavedBtn').disabled = !state.saved;
+  $('deleteSavedBtn').disabled = !state.saved;
+}
+
+async function loadSaved() {
+  try { state.saved = await idbGet(SAVED_KEY); } catch (e) { state.saved = null; }
+  $('useSavedBtn').disabled = !state.saved;
+  $('deleteSavedBtn').disabled = !state.saved;
+}
+async function saveSelfie() {
+  if (!state.current) return;
+  if (state.saved && !confirm('Replace your saved selfie with this photo?')) return;
+  try {
+    const record = { dataUrl: state.current.dataUrl, savedAt: new Date().toISOString() };
+    await idbWrite(SAVED_KEY, record);
+    state.saved = record;
+    toast('Selfie saved on this device.', 'success');
+  } catch (err) { toast('Could not save the selfie in this browser.', 'error'); }
+  $('useSavedBtn').disabled = !state.saved;
+  $('deleteSavedBtn').disabled = !state.saved;
+}
+async function useSaved() {
+  if (state.saved) await setPhoto(state.saved.dataUrl, 'saved');
+}
+async function deleteSaved() {
+  if (!state.saved) return;
+  if (!confirm('Delete your saved selfie? This cannot be undone.')) return;
+  try { await idbWrite(SAVED_KEY, null); } catch (e) {}
+  state.saved = null;
+  $('useSavedBtn').disabled = true;
+  $('deleteSavedBtn').disabled = true;
+  toast('Saved selfie deleted.', 'info');
+}
+
+async function startCamera() {
+  if (!window.isSecureContext) { toast('Camera needs HTTPS or localhost.', 'error', 6000); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Camera not supported here. Use Upload.', 'error', 6000); return; }
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (err) {
+    const msgs = { NotAllowedError: 'Camera permission denied.', NotFoundError: 'No camera found. Use Upload.', NotReadableError: 'Camera is used by another app.' };
+    toast(msgs[err.name] || ('Camera error: ' + err.message), 'error', 6000);
+    return;
+  }
+  const v = $('camera');
+  v.srcObject = state.stream;
+  await v.play().catch(() => {});
+  updatePhotoView();
+}
+function stopCamera() {
+  if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+  $('camera').srcObject = null;
+  updatePhotoView();
+}
+async function captureCamera() {
+  const v = $('camera');
+  if (!state.stream || !v.videoWidth) { toast('Camera not ready.', 'warn'); return; }
+  const raw = document.createElement('canvas');
+  raw.width = v.videoWidth; raw.height = v.videoHeight;
+  const ctx = raw.getContext('2d');
+  ctx.translate(raw.width, 0); ctx.scale(-1, 1);
+  ctx.drawImage(v, 0, 0);
+  const url = compressToJpeg(raw);
+  raw.width = 0; raw.height = 0;
+  stopCamera();
+  await setPhoto(url, 'camera');
+}
+
+/* =====================================================================
+   TOPIC ANALYSIS AND DESIGN CONCEPT (no repeats)
+   ===================================================================== */
+function tokenizeText(text) {
+  return String(text).toLowerCase().replace(/[^\p{L}\p{M}\p{N}₹\s]/gu, ' ').split(/\s+/).filter(Boolean);
+}
+function analyzeTitle(title) {
+  const set = new Set(tokenizeText(title));
+  let bestCat = 'general', bestScore = 0;
+  Object.keys(CATEGORIES).forEach(key => {
+    const score = CATEGORIES[key].words.filter(w => set.has(w) || (w === '₹' && title.includes('₹'))).length;
+    if (score > bestScore) { bestScore = score; bestCat = key; }
+  });
+  const cat = CATEGORIES[bestCat];
+
+  const STOP = new Set(['the','a','an','and','or','of','to','in','on','for','with','is','are','my','your','how','from','se','ka','ki','ke','ko','hai','me','mein','aur','ya','ek','kya','kaise','kaun']);
+  const keywords = [...new Set(tokenizeText(title).filter(w => w.length > 2 && !STOP.has(w)))].slice(0, 6);
+
+  // Headline: first four words of the title. Remaining words become the small line.
+  const words = title.replace(/[?!.,]+$/g, '').split(' ').filter(Boolean);
+  const headline = words.slice(0, 4).join(' ').toUpperCase();
+  const rest = words.slice(4).join(' ');
+  const sub = rest ? rest : cat.phrase;
+
+  const concept = pickConcept(bestCat);
+  const style = cat.styles[concept.styleIndex % cat.styles.length];
+
+  const prompt = `${concept.scene}. Colour palette: ${concept.palette.name}, with cinematic rim light. ` +
+    `${concept.camera}. Premium YouTube thumbnail background, dramatic lighting, high detail, depth of field, ` +
+    `clean empty area on the left side for headline text. No people, no faces, no text, no letters, no logos, no watermark.`;
+
+  return { bestCat, icons: cat.icons, keywords, headline, sub, style, concept, palette: concept.palette, prompt: prompt.slice(0, 600) };
+}
+
+const RECENT_KEY = 'aitc_recent_concepts';
+const USAGE_KEY = 'aitc_usage';
+function pickConcept(catKey) {
+  const cat = CATEGORIES[catKey];
+  let recent = [];
+  try { recent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { recent = []; }
+  const all = [];
+  cat.scenes.forEach((scene, si) => PALETTES.forEach((palette, pi) => CAMERAS.forEach((camera, ci) => {
+    all.push({ key: `${catKey}-${si}-${pi}-${ci}`, scene, palette, camera, styleIndex: si + pi });
+  })));
+  let pool = all.filter(c => !recent.includes(c.key));
+  if (!pool.length) pool = all;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const next = [pick.key, ...recent].slice(0, 12);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (e) {}
+  return pick;
+}
+function countRequest() {
+  const today = new Date().toISOString().slice(0, 10);
+  let u = { day: today, count: 0 };
+  try { const s = JSON.parse(localStorage.getItem(USAGE_KEY) || 'null'); if (s && s.day === today) u = s; } catch (e) {}
+  u.count += 1;
+  try { localStorage.setItem(USAGE_KEY, JSON.stringify(u)); } catch (e) {}
+  return u.count;
+}
+
+/* =====================================================================
+   BACKEND (Apps Script)
+   ===================================================================== */
+function isBackendReady() {
+  return APPS_SCRIPT_URL.startsWith('https://script.google.com/') && !APPS_SCRIPT_URL.includes('PASTE_');
+}
+async function callScript(payload, timeoutMs) {
+  if (!isBackendReady()) throw Object.assign(new Error('Backend URL is not set'), { fatal: true });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(APPS_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal
+    });
+    if (!res.ok) throw new Error('Server HTTP ' + res.status);
+    let body;
+    try { body = JSON.parse(await res.text()); } catch (e) { throw new Error('Invalid response from server'); }
+    if (!body.ok) throw Object.assign(new Error(body.error || 'Request failed'), { fatal: true, code: body.code });
+    return body.data;
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Request timed out');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function checkBackend() {
+  if (!isBackendReady()) { setPill('backendPill', 'unset', 'Backend: URL not set'); setPill('cfPill', 'off', 'Cloudflare: unknown'); return; }
+  try {
+    const res = await fetch(APPS_SCRIPT_URL, { method: 'GET' });
+    const body = JSON.parse(await res.text());
+    setPill('backendPill', body.ok ? 'ok' : 'off', body.ok ? 'Backend: connected' : 'Backend: error');
+    setPill('cfPill', body.cloudflareConfigured ? 'ok' : 'off', body.cloudflareConfigured ? 'Cloudflare: ready' : 'Cloudflare: not configured');
+  } catch (e) {
+    setPill('backendPill', 'off', 'Backend: offline');
+    setPill('cfPill', 'off', 'Cloudflare: unknown');
+  }
+}
+function setPill(id, status, text) {
+  const el = $(id);
+  el.className = 'pill' + (status === 'ok' ? ' ok' : status === 'off' ? ' off' : '');
+  el.textContent = text;
+}
+
+/* One 512 x 512 background from Cloudflare (through Apps Script). */
+async function requestBackground(prompt) {
+  showOverlay('Creating a new AI background…', 30);
+  try {
+    const data = await callScript({ action: 'background', prompt }, BG_TIMEOUT_MS);
+    const raw = await loadImageFromBlob(`data:${data.mime || 'image/jpeg'};base64,${data.image}`);
+    const sq = document.createElement('canvas');
+    sq.width = BG_SIZE; sq.height = BG_SIZE;
+    const sctx = sq.getContext('2d');
+    const s = Math.max(BG_SIZE / raw.naturalWidth, BG_SIZE / raw.naturalHeight);
+    const dw = raw.naturalWidth * s, dh = raw.naturalHeight * s;
+    sctx.drawImage(raw, (BG_SIZE - dw) / 2, (BG_SIZE - dh) / 2, dw, dh);
+    const img = await loadImageFromBlob(sq.toDataURL('image/png'));
+    state.bg = { img, prompt };
+    state.bgAvg = averageColor(img);
+    const n = countRequest();
+    state.usageNote = `Cloudflare requests from this browser today: ${n}`;
+    return true;
+  } catch (err) {
+    const keep = ['QUOTA', 'RATE_LIMIT', 'NOT_CONFIGURED'].includes(err.code);
+    toast(keep ? err.message : 'AI background unavailable. A design background is used.', 'warn', 6000);
+    return false;
+  } finally {
+    hideOverlay();
+  }
+}
+
+/* =====================================================================
+   SMART LAYOUT PROFILES (one per aspect ratio, never shared)
+   ===================================================================== */
+function calculateSmartLayout(W, H, cutAr) {
+  const m = Math.round(Math.min(W, H) * 0.06);
+  const r = W / H;
+  let L;
+  if (r >= 1.5) {
+    // Landscape (16:9, 1.91:1): text left, person right
+    const maxW = W * (r > 1.8 ? 0.42 : 0.46);
+    const pH = Math.min(H * 0.94, maxW / cutAr), pW = pH * cutAr;
+    L = {
+      person: { x: W - pW - m * 1.4, y: H - pH, w: pW, h: pH },
+      text: { x: m, y: m, w: W * (r > 1.8 ? 0.5 : 0.52), h: H - 2 * m, valign: 'middle', align: 'left', maxH: H - 2 * m }
+    };
+  } else if (r >= 0.9) {
+    // Square: text top-left, person bottom-right
+    const pH = Math.min(H * 0.9, (W * 0.5) / cutAr), pW = pH * cutAr;
+    L = {
+      person: { x: W - pW - m, y: H - pH, w: pW, h: pH },
+      text: { x: m, y: m, w: W * 0.5 - m * 1.5, h: H - 2 * m, valign: 'middle', align: 'left', maxH: H - 2 * m }
+    };
+  } else {
+    // Portrait (4:5, 9:16): text band on top, person below
+    const top = H * (r < 0.6 ? 0.3 : 0.32);
+    const pH = Math.min(H - top - m * 0.5, (W * 0.92) / cutAr), pW = pH * cutAr;
+    L = {
+      person: { x: (W - pW) / 2, y: H - pH, w: pW, h: pH },
+      text: { x: m, y: m, w: W - 2 * m, h: top - m, valign: 'top', align: 'center', maxH: top - m }
+    };
+  }
+  const p = L.person;
+  L.icons = [
+    { x: p.x + p.w * 0.06, y: p.y + p.h * 0.2, s: Math.min(W, H) * 0.06 },
+    { x: p.x + p.w * 0.96, y: p.y + p.h * 0.45, s: Math.min(W, H) * 0.05 },
+    { x: p.x + p.w * 0.12, y: p.y + p.h * 0.72, s: Math.min(W, H) * 0.045 }
+  ];
+  return L;
+}
+
+/* =====================================================================
+   CANVAS COMPOSITION ENGINE
+   ===================================================================== */
+/* Crops a source to fill a box without stretching. ox, oy shift the crop (-1..1). */
+function drawCover(ctx, img, x, y, width, height, ox = 0, oy = 0) {
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const s = Math.max(width / iw, height / ih);
+  const sw = width / s, sh = height / s;
+  const sx = (iw - sw) / 2 + ox * (iw - sw) / 2;
+  const sy = (ih - sh) / 2 + oy * (ih - sh) / 2;
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, width, height);
+}
+
+/* Blurred, enlarged copy fills the whole canvas so no empty bars can show. */
+function drawBlurredBackground(ctx, W, H, img, pal) {
+  ctx.fillStyle = pal.dark;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.filter = 'blur(40px) saturate(1.2) brightness(0.8)';
+  drawCover(ctx, img, -W * 0.05, -H * 0.05, W * 1.1, H * 1.1);
+  ctx.restore();
+}
+
+function createBackgroundLayer(ctx, W, H, img, pal, L) {
+  drawBlurredBackground(ctx, W, H, img, pal);
+  ctx.save();
+  ctx.filter = 'contrast(1.08) saturate(1.15)';
+  drawCover(ctx, img, 0, 0, W, H, 0, -0.15);
+  ctx.restore();
+  // Light from the person's side
+  const p = L.person;
+  const glow = ctx.createRadialGradient(p.x + p.w / 2, p.y + p.h * 0.35, 0, p.x + p.w / 2, p.y + p.h * 0.35, Math.max(p.w, p.h) * 0.9);
+  glow.addColorStop(0, hexA(pal.light, 0.38));
+  glow.addColorStop(1, hexA(pal.light, 0));
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  // Dark area behind the text for legibility
+  const t = L.text;
+  const dark = ctx.createRadialGradient(t.x + t.w * 0.3, t.y + t.h * 0.5, 0, t.x + t.w * 0.3, t.y + t.h * 0.5, Math.max(t.w, t.h) * 0.8);
+  dark.addColorStop(0, 'rgba(0,0,0,0.5)'); dark.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
+  // Vignette
+  const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+
+/* Small icons drawn with Canvas shapes (no extra AI calls). */
+function drawTopicGraphics(ctx, L, icons, pal) {
+  icons.forEach((kind, i) => {
+    const spot = L.icons[i % L.icons.length];
+    drawIcon(ctx, kind, spot.x, spot.y, spot.s, pal);
+  });
+}
+function drawIcon(ctx, kind, x, y, s, pal) {
+  ctx.save();
+  ctx.shadowColor = pal.light; ctx.shadowBlur = s * 0.6;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (kind === 'money') {
+    ctx.fillStyle = '#16a34a';
+    roundRect(ctx, x - s, y - s * 0.55, s * 2, s * 1.1, s * 0.12); ctx.fill();
+    ctx.fillStyle = '#86efac';
+    ctx.beginPath(); ctx.arc(x, y, s * 0.36, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === 'coin') {
+    const g = ctx.createRadialGradient(x - s * 0.3, y - s * 0.3, s * 0.1, x, y, s);
+    g.addColorStop(0, '#fff7b0'); g.addColorStop(1, '#b45309');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, s * 0.8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = s * 0.12; ctx.stroke();
+  } else if (kind === 'up') {
+    ctx.strokeStyle = pal.light; ctx.lineWidth = s * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(x - s, y + s * 0.5); ctx.lineTo(x - s * 0.2, y); ctx.lineTo(x + s * 0.2, y + s * 0.25); ctx.lineTo(x + s, y - s * 0.6);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + s * 0.5, y - s * 0.6); ctx.lineTo(x + s, y - s * 0.6); ctx.lineTo(x + s, y - s * 0.1); ctx.stroke();
+  } else if (kind === 'chip') {
+    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = pal.light; ctx.lineWidth = s * 0.12;
+    roundRect(ctx, x - s * 0.7, y - s * 0.7, s * 1.4, s * 1.4, s * 0.15); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    for (let k = -1; k <= 1; k += 2) {
+      ctx.moveTo(x + k * s * 0.7, y - s * 0.4); ctx.lineTo(x + k * s * 1.05, y - s * 0.4);
+      ctx.moveTo(x + k * s * 0.7, y + s * 0.4); ctx.lineTo(x + k * s * 1.05, y + s * 0.4);
+    }
+    ctx.stroke();
+  } else if (kind === 'book') {
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.6); ctx.quadraticCurveTo(x - s, y - s * 0.8, x - s, y - s * 0.2); ctx.lineTo(x - s, y + s * 0.6); ctx.quadraticCurveTo(x - s * 0.5, y + s * 0.4, x, y + s * 0.6); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.6); ctx.quadraticCurveTo(x + s, y - s * 0.8, x + s, y - s * 0.2); ctx.lineTo(x + s, y + s * 0.6); ctx.quadraticCurveTo(x + s * 0.5, y + s * 0.4, x, y + s * 0.6); ctx.closePath(); ctx.fill();
+  } else {
+    // spark (default)
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.moveTo(x, y - s); ctx.quadraticCurveTo(x, y, x + s, y); ctx.quadraticCurveTo(x, y, x, y + s);
+    ctx.quadraticCurveTo(x, y, x - s, y); ctx.quadraticCurveTo(x, y, x, y - s);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/* Draws the person with a light rim glow and a ground shadow. */
+function drawPortrait(ctx, L, pal) {
+  const src = portraitSource();
+  if (!src) return;
+  const p = L.person;
+  ctx.save();
+  ctx.filter = 'blur(14px)';
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath(); ctx.ellipse(p.x + p.w / 2, p.y + p.h - 4, p.w * 0.36, Math.max(10, p.h * 0.02), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = pal.light; ctx.shadowBlur = Math.max(18, p.w * 0.05);
+  ctx.globalAlpha = 0.7;
+  ctx.drawImage(src, p.x, p.y, p.w, p.h);
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 6;
+  ctx.drawImage(src, p.x, p.y, p.w, p.h);
+  ctx.restore();
+}
+
+function wrapWords(ctx, words, maxW) {
+  const lines = [];
+  const space = ctx.measureText(' ').width;
+  let cur = [], curW = 0;
+  words.forEach(w => {
+    const ww = ctx.measureText(w.text).width;
+    const add = cur.length ? curW + space + ww : ww;
+    if (cur.length && add > maxW) { lines.push({ words: cur, width: curW }); cur = [w]; curW = ww; }
+    else { cur.push(w); curW = add; }
+  });
+  if (cur.length) lines.push({ words: cur, width: curW });
+  return lines;
+}
+
+/* Text effects: 3D, neon outline, highlight box and clean shadow. */
+function paintFX(ctx, text, x, y, size, hi, fx, pal) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  const w = ctx.measureText(text).width;
+  if (fx === '3d') {
+    const depth = Math.max(3, Math.round(size * 0.09));
+    ctx.fillStyle = pal.depth;
+    for (let d = depth; d >= 1; d--) ctx.fillText(text, x + d * 0.6, y + d);
+    ctx.strokeStyle = pal.outline; ctx.lineWidth = Math.max(6, size * 0.12);
+    ctx.strokeText(text, x, y);
+    const g = ctx.createLinearGradient(0, y - size * 0.9, 0, y + size * 0.1);
+    if (hi) { g.addColorStop(0, pal.hlTop); g.addColorStop(1, pal.hl); }
+    else { g.addColorStop(0, '#ffffff'); g.addColorStop(1, pal.bottom); }
+    ctx.fillStyle = g; ctx.fillText(text, x, y);
+    ctx.globalAlpha = 0.25; ctx.fillStyle = '#ffffff';
+    ctx.fillText(text, x - size * 0.015, y - size * 0.07);
+  } else if (fx === 'neon') {
+    ctx.shadowColor = pal.accent; ctx.shadowBlur = size * 0.35;
+    ctx.strokeStyle = hi ? pal.hl : pal.accent; ctx.lineWidth = Math.max(5, size * 0.07);
+    ctx.strokeText(text, x, y);
+    ctx.shadowBlur = size * 0.12;
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, size * 0.02);
+    ctx.strokeText(text, x, y);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = hi ? hexA(pal.hl, 0.25) : 'rgba(6,8,18,0.6)';
+    ctx.fillText(text, x, y);
+  } else if (fx === 'box') {
+    const padX = size * 0.1, h = size * 0.98;
+    ctx.fillStyle = hi ? pal.hl : 'rgba(0,0,0,0.7)';
+    ctx.beginPath(); roundRect(ctx, x - padX, y - h * 0.8, w + padX * 2, h, size * 0.14); ctx.fill();
+    ctx.fillStyle = hi ? '#000000' : '#ffffff';
+    ctx.fillText(text, x, y);
+  } else {
+    ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = size * 0.3; ctx.shadowOffsetY = size * 0.05;
+    ctx.fillStyle = hi ? pal.hl : '#ffffff';
+    ctx.fillText(text, x, y);
+  }
+  ctx.restore();
+}
+
+/* Responsive headline: fits the text box for this exact format. */
+function drawResponsiveHeadline(ctx, L, analysis, pal) {
+  const t = L.text;
+  const words = analysis.headline.split(/\s+/).filter(Boolean).map(s => ({
+    text: s, key: s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''), hi: false
+  }));
+  if (!words.length) return;
+  const hl = new Set(analysis.keywords.map(k => k.toLowerCase()));
+  const anyHi = words.some(w => hl.has(w.key));
+  words.forEach((w, i) => { w.hi = anyHi ? hl.has(w.key) : i === words.length - 1; });
+
+  const hasSub = !!analysis.sub;
+  const headMaxH = hasSub ? t.maxH * 0.7 : t.maxH;
+
+  let layout = null;
+  for (let px = Math.round(Math.min(t.h * 0.5, t.w * 0.32, 320)); px >= 22; px -= 2) {
+    ctx.font = `900 ${px}px ${FONT}`;
+    const lines = wrapWords(ctx, words, t.w);
+    const lh = px * 1.1;
+    if (lines.length <= 4 && lines.length * lh <= headMaxH && lines.every(l => l.width <= t.w)) { layout = { px, lines, lh }; break; }
+  }
+  if (!layout) {
+    ctx.font = `900 24px ${FONT}`;
+    layout = { px: 24, lines: wrapWords(ctx, words, t.w).slice(0, 4), lh: 26 };
+  }
+
+  let sub = null;
+  if (hasSub) {
+    const room = t.maxH - layout.lines.length * layout.lh;
+    const subWords = analysis.sub.split(/\s+/).filter(Boolean).map(s => ({ text: s }));
+    for (let px = Math.round(layout.px * 0.42); px >= 14; px -= 2) {
+      ctx.font = `700 ${px}px ${FONT}`;
+      const lines = wrapWords(ctx, subWords, t.w * 0.94);
+      const h = lines.length * px * 1.3;
+      if (lines.length <= 2 && h <= room - layout.px * 0.2) { sub = { px, lines, lh: px * 1.3 }; break; }
+    }
+  }
+
+  const headH = layout.lines.length * layout.lh;
+  const subH = sub ? sub.lines.length * sub.lh + layout.px * 0.25 : 0;
+  const total = headH + subH;
+  let y;
+  if (t.valign === 'top') y = t.y;
+  else y = t.y + (t.h - total) / 2;
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.font = `900 ${layout.px}px ${FONT}`;
+  const space = ctx.measureText(' ').width;
+  const style = analysis.style;
+  let by = y + layout.px * 0.92;
+  layout.lines.forEach(line => {
+    const offset = t.align === 'center' ? (t.w - line.width) / 2 : 0;
+    let cx = t.x + offset;
+    line.words.forEach(w => {
+      const ww = ctx.measureText(w.text).width;
+      paintFX(ctx, w.text, cx, by, layout.px, w.hi, style, pal);
+      cx += ww + space;
+    });
+    by += layout.lh;
+  });
+
+  if (sub) {
+    let sy = y + headH + layout.px * 0.25 + sub.px * 0.9;
+    ctx.font = `700 ${sub.px}px ${FONT}`;
+    sub.lines.forEach(line => {
+      const text = line.words.map(w => w.text).join(' ');
+      const tw = ctx.measureText(text).width;
+      const offset = t.align === 'center' ? (t.w - tw) / 2 : 0;
+      const px = t.x + offset;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      roundRect(ctx, px - sub.px * 0.5, sy - sub.px * 0.95, tw + sub.px, sub.px * 1.3, sub.px * 0.35); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(text, px, sy);
+      ctx.restore();
+      sy += sub.lh;
+    });
+  }
+}
+
+/* Subtle finishing: film grain. */
+function applyFinish(ctx, W, H, seedKey) {
+  ctx.save();
+  let seed = 0; for (let i = 0; i < seedKey.length; i++) seed = (seed * 31 + seedKey.charCodeAt(i)) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 1800; i++) {
+    ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(rnd() * W, rnd() * H, 2, 2);
+  }
+  ctx.restore();
+}
+
+/* Validates the canvas before export. */
+function validateCanvasDimensions(canvas, W, H) {
+  if (canvas.width !== W || canvas.height !== H) return 'Output size is wrong (' + canvas.width + '×' + canvas.height + ').';
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let dark = 0, samples = 0;
+  for (let gy = 1; gy < 10; gy++) for (let gx = 1; gx < 10; gx++) {
+    const d = ctx.getImageData(Math.round(W * gx / 10), Math.round(H * gy / 10), 1, 1).data;
+    samples++;
+    if (d[0] + d[1] + d[2] < 12) dark++;
+  }
+  if (dark > samples * 0.5) return 'The image looks mostly black. Try creating it again.';
+  return '';
+}
+
+/* Builds the final image at the exact selected size. */
+function composeFinal(fmt, analysis) {
+  const W = fmt.w, H = fmt.h;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const cut = state.current.cutout;
+  const L = calculateSmartLayout(W, H, cut.width / cut.height);
+  const pal = analysis.palette;
+
+  createBackgroundLayer(ctx, W, H, state.bg.img, pal, L);
+  drawTopicGraphics(ctx, L, analysis.icons, pal);
+  drawPortrait(ctx, L, pal);
+  drawResponsiveHeadline(ctx, L, analysis, pal);
+  applyFinish(ctx, W, H, fmt.id + W + H + analysis.headline);
+  return canvas;
+}
+
+/* =====================================================================
+   CREATE, RESULT, EXPORT
+   ===================================================================== */
+function readFormatFromSelect(select) {
+  const v = select.value;
+  if (v.startsWith('custom')) {
+    const w = Number($('cw').value), h = Number($('ch').value);
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 240 || h < 240 || w > 4096 || h > 4096) return { error: 'Custom size must be 240 to 4096 px per side.' };
+    if (w * h > 8000000) return { error: 'Custom size is too large (keep width × height under 8,000,000 pixels).' };
+    return { id: 'custom', w, h, label: `Custom ${w}×${h}`, value: `custom|${w}|${h}` };
+  }
+  return parseFormat(v);
+}
+
+async function createThumbnail() {
+  if (state.busy) return;
+  const title = getTitle();
+  if (title.length < 2) { toast('Enter a video title first.', 'error'); $('titleInput').focus(); return; }
+  if (!state.current || !state.current.cutout) { toast('Add your photo first (upload, camera or saved).', 'error'); return; }
+  const fmt = readFormatFromSelect($('fmtSelect'));
+  if (fmt.error) { toast(fmt.error, 'error', 5000); return; }
+
+  state.busy = true;
+  $('createBtn').disabled = true;
+  try {
+    const analysis = analyzeTitle(title);
+    state.analysis = analysis;
+    if (isBackendReady()) await requestBackground(analysis.prompt);
+    else { state.bg = null; state.bgAvg = null; toast('Backend URL not set. Using a design background.', 'warn', 4500); }
+    await renderResult(fmt, title);
+    location.hash = '#/result';
+    setView('result');
+  } catch (err) {
+    toast('Could not create the image: ' + err.message, 'error', 6000);
+  } finally {
+    hideOverlay();
+    state.busy = false;
+    $('createBtn').disabled = false;
+  }
+}
+
+/* Re-runs the composition at a new size (no Cloudflare call). */
+async function renderResult(fmt, title) {
+  showOverlay('Composing your image at ' + fmt.w + ' × ' + fmt.h + '…', 80);
+  await sleep(30);
+  const canvas = composeFinal(fmt, state.analysis);
+  const problem = validateCanvasDimensions(canvas, fmt.w, fmt.h);
+  if (problem) toast(problem, 'warn', 6000);
+  state.result = { canvas, title: title || (state.result && state.result.title) || 'thumbnail', fmt };
+  showResultView();
+  hideOverlay();
+}
+
+function showResultView() {
+  const r = state.result;
+  const shown = $('resultCanvas');
+  shown.width = r.fmt.w; shown.height = r.fmt.h;
+  const ctx = shown.getContext('2d');
+  ctx.clearRect(0, 0, shown.width, shown.height);
+  ctx.drawImage(r.canvas, 0, 0);
+  $('resultInfo').textContent = `${r.title} · ${r.fmt.w} × ${r.fmt.h} px · ${state.usageNote || ''}`;
+  $('fmtSelectResult').value = r.fmt.value;
+}
+
+/* Changing the format reruns the composition, not just the CSS size. */
+async function changeResultFormat() {
+  if (!state.result || !state.analysis) return;
+  const fmt = parseFormat($('fmtSelectResult').value);
+  if (fmt.id === 'custom') {
+    const r = readFormatFromSelect($('fmtSelect'));
+    if (r.error) { toast(r.error, 'error'); return; }
+    state.fmt = r;
+    await renderResult(r, state.result.title);
+    return;
+  }
+  state.fmt = fmt;
+  $('fmtSelect').value = fmt.value;
+  await renderResult(fmt, state.result.title);
+}
+
+/* New design: new AI background and a new concept. */
+async function newDesign() {
+  if (state.busy || !state.analysis || !state.result) return;
+  state.busy = true;
+  try {
+    const title = state.result.title;
+    const analysis = analyzeTitle(title);
+    state.analysis = analysis;
+    if (isBackendReady()) await requestBackground(analysis.prompt);
+    await renderResult(state.result.fmt, title);
+  } catch (err) {
+    toast('Could not create a new design: ' + err.message, 'error');
+  } finally {
+    state.busy = false;
+    hideOverlay();
+  }
+}
+
+function exportImage(canvas, mime, quality, filename) {
+  canvas.toBlob(blob => {
+    if (!blob) { toast('Export failed. Try again.', 'error'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }, mime, quality);
+}
+function fileName(ext) {
+  const r = state.result;
+  return `techreva-${r.fmt.id}-${r.fmt.w}x${r.fmt.h}-${slug(r.title)}.${ext}`;
+}
+function exportPNG() {
+  if (!state.result) return;
+  const problem = validateCanvasDimensions(state.result.canvas, state.result.fmt.w, state.result.fmt.h);
+  if (problem) toast(problem, 'warn', 6000);
+  exportImage(state.result.canvas, 'image/png', undefined, fileName('png'));
+}
+function exportJPG() {
+  if (!state.result) return;
+  exportImage(state.result.canvas, 'image/jpeg', 0.93, fileName('jpg'));
+}
+
+/* =====================================================================
+   ROUTING
+   ===================================================================== */
+function setView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  window.scrollTo(0, 0);
+}
+function route() {
+  if (location.hash === '#/result') {
+    if (!state.result) { location.hash = '#/create'; return; }
+    setView('result');
+  } else {
+    setView('create');
+  }
+}
+
+/* =====================================================================
+   FORMAT MENUS (both views stay in sync)
+   ===================================================================== */
+function fillFormatMenus() {
+  ['fmtSelect', 'fmtSelectResult'].forEach(id => {
+    const sel = $(id);
+    sel.textContent = '';
+    FORMATS.forEach(f => {
+      const o = document.createElement('option');
+      o.value = f.value; o.textContent = f.label;
+      sel.appendChild(o);
+    });
+    sel.value = state.fmt.value;
+  });
+}
+
+/* =====================================================================
+   EVENTS AND INIT
+   ===================================================================== */
+function bindEvents() {
+  $('uploadInput').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast('Please choose an image file.', 'error'); return; }
+    if (file.size > MAX_UPLOAD_BYTES) { toast('Image too large (max 25 MB).', 'error'); return; }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImageFromBlob(url);
+      await setPhoto(compressToJpeg(img), 'upload');
+    } catch (err) {
+      toast('Could not read this image.', 'error');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  });
+  $('cameraBtn').addEventListener('click', () => (state.stream ? stopCamera() : startCamera()));
+  $('captureBtn').addEventListener('click', captureCamera);
+  $('saveBtn').addEventListener('click', saveSelfie);
+  $('useSavedBtn').addEventListener('click', useSaved);
+  $('deleteSavedBtn').addEventListener('click', deleteSaved);
+
+  $('fmtSelect').addEventListener('change', () => {
+    const f = readFormatFromSelect($('fmtSelect'));
+    if (!f.error) state.fmt = f;
+    $('customRow').classList.toggle('hidden', !$('fmtSelect').value.startsWith('custom'));
+    $('fmtSelectResult').value = $('fmtSelect').value.startsWith('custom') ? $('fmtSelectResult').value : $('fmtSelect').value;
+  });
+  $('fmtSelectResult').addEventListener('change', changeResultFormat);
+  $('titleInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); createThumbnail(); } });
+  $('createBtn').addEventListener('click', createThumbnail);
+
+  $('dlPngBtn').addEventListener('click', exportPNG);
+  $('dlJpgBtn').addEventListener('click', exportJPG);
+  $('newDesignBtn').addEventListener('click', newDesign);
+  $('backBtn').addEventListener('click', () => { location.hash = '#/create'; });
+  $('newBtn').addEventListener('click', () => { location.hash = '#/create'; $('titleInput').value = ''; $('titleInput').focus(); });
+
+  window.addEventListener('hashchange', route);
+  window.addEventListener('pagehide', stopCamera);
+}
+
+async function init() {
+  fillFormatMenus();
+  bindEvents();
+  await loadSaved();
+  updatePhotoView();
+  route();
+  checkBackend();
+}
+init();
+})();
+</script>
+</body>
+</html>
