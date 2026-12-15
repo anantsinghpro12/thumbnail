@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07070d">
+<title>AI Social Media Image Creator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+Devanagari:wght@400;700;900&display=swap" rel="stylesheet">
+<!-- Background removal runs in the browser (MediaPipe Selfie Segmentation, Apache-2.0). -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+<style>
+:root{--bg:#07070d;--card:rgba(20,20,34,.78);--line:rgba(255,255,255,.09);--text:#eef0ff;--muted:#9aa0c3;--a1:#8b5cf6;--a2:#22d3ee;--a3:#f472b6;--r:16px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,'Noto Sans Devanagari',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;overflow-x:hidden}
+.bg-glow{position:fixed;inset:-20%;pointer-events:none;z-index:0;background:radial-gradient(circle at 20% 10%,rgba(139,92,246,.22),transparent 40%),radial-gradient(circle at 85% 20%,rgba(34,211,238,.16),transparent 40%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.topbar{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px clamp(14px,4vw,32px);backdrop-filter:blur(14px);background:rgba(7,7,13,.7);border-bottom:1px solid var(--line)}
+.brand{font-weight:800;white-space:nowrap}
+.brand span{background:linear-gradient(90deg,var(--a2),var(--a1));-webkit-background-clip:text;background-clip:text;color:transparent}
+.logo{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;margin-right:8px;font-size:12px;background:linear-gradient(135deg,var(--a1),var(--a3))}
+.pill{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{color:#86efac;border-color:rgba(34,197,94,.4)}
+.pill.off{color:#fcd34d;border-color:rgba(245,158,11,.4)}
+main{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:clamp(12px,2.5vw,24px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:clamp(14px,2.2vw,22px);box-shadow:0 16px 50px rgba(0,0,0,.3);margin-bottom:16px;animation:rise .4s ease both}
+.step{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--a1),var(--a3));font-size:12px;font-weight:800;margin-right:8px}
+h2{margin:0 0 12px;font-size:16px;display:flex;align-items:center}
+h3{margin:12px 0 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 5px}
+input[type=text],input[type=number],input[type=file],textarea,select{width:100%;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:#fff;padding:10px 12px;font:inherit;font-size:15px;outline:none}
+textarea{min-height:70px;resize:vertical}
+input:focus,textarea:focus,select:focus{border-color:var(--a1);box-shadow:0 0 0 3px rgba(139,92,246,.25)}
+input[type=range]{width:100%;accent-color:var(--a1)}
+.title-input{font-size:clamp(18px,3vw,24px)!important;font-weight:800}
+.muted{color:var(--muted)}.small{font-size:13px}
+.hidden{display:none!important}
+.btn{appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);padding:10px 14px;border-radius:12px;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .15s,background .2s}
+.btn:hover{background:rgba(255,255,255,.11);transform:translateY(-1px)}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.btn-primary{background:linear-gradient(135deg,var(--a1),var(--a3));border:none;box-shadow:0 8px 24px rgba(139,92,246,.35)}
+.btn-danger{background:rgba(239,68,68,.12);color:#fecaca;border-color:rgba(239,68,68,.35)}
+.btn-wide{width:100%}
+.btn-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.file-btn{position:relative;cursor:pointer}
+.cam{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#000;border:1px solid var(--line);margin-top:8px}
+.cam video,.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camera{transform:scaleX(-1)}
+.cam-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.status{font-size:13px;margin:8px 0 0}
+.status.ok{color:#86efac}
+.formats{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:8px}
+.fmt{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:10px;color:var(--text);cursor:pointer;text-align:center;font:inherit;transition:.2s}
+.fmt:hover{border-color:rgba(139,92,246,.5)}
+.fmt.sel{border-color:var(--a2);box-shadow:0 0 0 2px rgba(34,211,238,.25)}
+.fmt .box{margin:0 auto 8px;border-radius:6px;background:linear-gradient(135deg,rgba(139,92,246,.5),rgba(34,211,238,.35));border:1px solid rgba(255,255,255,.25);height:56px}
+.fmt b{display:block;font-size:13px}
+.fmt small{color:var(--muted);font-size:11px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;font:600 13px Inter,system-ui,sans-serif}
+.tab.sel{color:#fff;border-color:var(--a1);background:rgba(139,92,246,.2)}
+.custom{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-top:10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ctrl{margin:6px 0}
+.ctrl output{float:right;font-size:12px;color:var(--text)}
+.preview{position:sticky;top:70px}
+.stage{display:grid;place-items:center;background:repeating-conic-gradient(#161624 0 25%,#10101a 0 50%) 0 0/18px 18px;border-radius:12px;padding:10px;min-height:280px}
+#preview{max-width:100%;max-height:68vh;height:auto;width:auto;display:block;border-radius:8px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.info{font-size:13px;color:var(--muted);margin:10px 0}
+.notice{font-size:12px;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:8px 10px;margin-top:8px}
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(5,5,10,.8);backdrop-filter:blur(5px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center}
+.spinner{width:52px;height:52px;border-radius:50%;border:4px solid rgba(255,255,255,.12);border-top-color:var(--a2);border-right-color:var(--a1);animation:spin .9s linear infinite}
+.progress{width:min(340px,80vw);height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+#progressBar{height:100%;width:0;background:linear-gradient(90deg,var(--a2),var(--a3));transition:width .4s}
+.toasts{position:fixed;right:14px;bottom:14px;z-index:60;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 28px))}
+.toast{padding:11px 14px;border-radius:12px;background:#15152a;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.4);transform:translateY(10px);opacity:0;transition:.3s;font-size:14px}
+.toast.show{transform:none;opacity:1}
+.toast.success{border-color:rgba(34,197,94,.5)}.toast.error{border-color:rgba(239,68,68,.6)}.toast.warn{border-color:rgba(245,158,11,.6)}
+@media (max-width:960px){main{grid-template-columns:1fr}.preview{position:static;order:-1}}
+@media (max-width:560px){.grid2{grid-template-columns:1fr}.custom{grid-template-columns:1fr 1fr}.custom .btn{grid-column:span 2}.pill.hide-sm{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+
+<header class="topbar">
+  <div class="brand"><span class="logo">▶</span>Social <span>Image</span> Creator</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <span id="backendPill" class="pill">Backend: checking…</span>
+    <span id="cfPill" class="pill hide-sm">Cloudflare: checking…</span>
+  </div>
+</header>
+
+<main>
+  <!-- ============ LEFT: STEPS ============ -->
+  <div>
+    <!-- Step 1: photo -->
+    <section class="card">
+      <h2><span class="step">1</span>Your photo</h2>
+      <p class="small muted" style="margin:0">Upload a selfie or portrait. Your photo stays on your device. It is never sent to Cloudflare or any other service.</p>
+
+      <h3>Saved selfie</h3>
+      <div id="savedBox" class="small muted">No saved selfie yet.</div>
+      <div class="btn-row">
+        <button id="useSavedBtn" class="btn" type="button" disabled>Use saved selfie</button>
+        <button id="replaceSavedBtn" class="btn" type="button">Replace saved selfie</button>
+        <button id="deleteSavedBtn" class="btn btn-danger" type="button" disabled>Delete saved selfie</button>
+      </div>
+
+      <h3>Current photo</h3>
+      <div class="btn-row" style="margin-top:0">
+        <label class="btn file-btn" style="margin:0">Upload photo<input id="uploadInput" type="file" accept="image/*" hidden></label>
+        <button id="cameraBtn" class="btn" type="button">Camera</button>
+        <button id="saveCurrentBtn" class="btn" type="button">Save as my selfie</button>
+      </div>
+      <div class="cam">
+        <video id="camera" class="hidden" playsinline muted></video>
+        <img id="portraitThumb" class="hidden" alt="Current photo">
+        <div id="camEmpty" class="cam-empty">No photo selected</div>
+      </div>
+      <div id="captureRow" class="btn-row hidden"><button id="captureBtn" class="btn btn-primary" type="button">Capture</button><button id="stopCamBtn" class="btn" type="button">Stop camera</button></div>
+      <p id="portraitStatus" class="status"></p>
+
+      <h3>Optional expression photo</h3>
+      <p class="small muted" style="margin:0">Filters cannot change a face. If your topic needs a different expression, upload a photo with that expression here.</p>
+      <div class="btn-row">
+        <label class="btn file-btn" style="margin:0">Upload expression photo<input id="exprUpload" type="file" accept="image/*" hidden></label>
+        <button id="exprClearBtn" class="btn btn-danger" type="button">Remove</button>
+      </div>
+      <p id="exprStatus" class="status"></p>
+    </section>
+
+    <!-- Step 2: title and topic -->
+    <section class="card">
+      <h2><span class="step">2</span>Title and topic</h2>
+      <label for="titleInput">Video title</label>
+      <input id="titleInput" class="title-input" type="text" maxlength="150" placeholder="e.g. Exam Me Bad Marks Aaye" autocomplete="off">
+      <label for="topicInput">Topic or description (optional)</label>
+      <textarea id="topicInput" maxlength="400" placeholder="What is the video about?"></textarea>
+      <label for="keywordInput">Keywords (optional, comma separated)</label>
+      <input id="keywordInput" type="text" maxlength="200" placeholder="study tips, marks, exam">
+      <div class="btn-row"><button id="analyzeBtn" class="btn btn-wide" type="button">Analyze text</button></div>
+
+      <div id="analysisBox" class="hidden" style="margin-top:12px">
+        <p class="small" style="margin:4px 0"><b>Category:</b> <span id="aCategory">—</span></p>
+        <p class="small" style="margin:4px 0"><b>Mood:</b> <span id="aMood">—</span></p>
+        <p class="small" style="margin:4px 0"><b>Suggested expression:</b> <span id="aExpr">—</span></p>
+        <p class="small" style="margin:4px 0"><b>Background theme:</b> <span id="aTheme" class="muted">—</span></p>
+        <div id="aKeywords" class="btn-row" style="margin-top:8px"></div>
+        <p id="aSummary" class="small muted" style="margin:8px 0 0"></p>
+        <h3>Headline ideas (tap to use)</h3>
+        <div id="headlineChips" class="btn-row" style="margin-top:0"></div>
+        <h3>Supporting text ideas</h3>
+        <div id="supportChips" class="btn-row" style="margin-top:0"></div>
+      </div>
+    </section>
+
+    <!-- Step 3: platform and format -->
+    <section class="card">
+      <h2><span class="step">3</span>Platform and format</h2>
+      <div id="platformTabs" class="tabs">
+        <button class="tab sel" data-platform="instagram" type="button">Instagram</button>
+        <button class="tab" data-platform="youtube" type="button">YouTube</button>
+        <button class="tab" data-platform="facebook" type="button">Facebook</button>
+        <button class="tab" data-platform="custom" type="button">Custom</button>
+      </div>
+      <div id="formatCards" class="formats"></div>
+      <div id="customBox" class="custom hidden">
+        <div><label for="cw">Width (px)</label><input id="cw" type="number" min="240" max="4096" value="1080"></div>
+        <div><label for="ch">Height (px)</label><input id="ch" type="number" min="240" max="4096" value="1080"></div>
+        <button id="applyCustomBtn" class="btn" type="button">Apply</button>
+      </div>
+      <p id="formatInfo" class="status muted"></p>
+    </section>
+
+    <!-- Step 4: AI background -->
+    <section class="card">
+      <h2><span class="step">4</span>AI background</h2>
+      <p class="small muted" style="margin:0">Cloudflare creates one square 512 × 512 background. The app resizes it to your chosen format in your browser, with no extra API calls.</p>
+      <div class="btn-row">
+        <button id="genAllBtn" class="btn btn-primary btn-wide" type="button">✨ Create thumbnail</button>
+      </div>
+      <div class="btn-row">
+        <button id="regenBgBtn" class="btn" type="button">Regenerate background</button>
+        <button id="clearTempBtn" class="btn btn-danger" type="button">Clear temporary images</button>
+      </div>
+      <p id="bgStatus" class="status"></p>
+      <div class="notice">Only the text prompt is sent to Cloudflare. You can switch formats without generating again. Cloudflare has a free daily allocation, and the app cannot promise unlimited generations.</div>
+    </section>
+
+    <!-- Step 5: text and layout -->
+    <section class="card">
+      <h2><span class="step">5</span>Text and layout</h2>
+      <label for="edHeadline">Headline</label>
+      <input id="edHeadline" type="text" maxlength="60" placeholder="BAD MARKS!">
+      <label for="edSub">Supporting text</label>
+      <input id="edSub" type="text" maxlength="100" placeholder="Poori video dekho">
+      <div class="grid2">
+        <div><label for="edStyle">Ready-made design</label>
+          <select id="edStyle"><option value="bold">Bold yellow</option><option value="clean">Clean white</option><option value="neon">Neon cyan</option><option value="gold">Gold</option><option value="red">Red alert</option></select></div>
+        <div><label for="edFont">Font</label>
+          <select id="edFont"><option value="noto">Noto (Hindi and English)</option><option value="impact">Impact (English)</option><option value="serif">Georgia (English)</option><option value="clean">Verdana (English)</option></select></div>
+        <div><label for="edAlign">Text alignment</label>
+          <select id="edAlign"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div>
+        <div><label for="edTextStyle">Text effect</label>
+          <select id="edTextStyle"><option value="outline">Outline</option><option value="shadow">Shadow</option><option value="box">Highlight box</option><option value="plain">Plain</option></select></div>
+        <div><label for="edTextPos">Text position</label>
+          <select id="edTextPos"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></div>
+        <div><label for="edDeco">Decorative shapes</label>
+          <select id="edDeco"><option value="circles">Glow circles</option><option value="stripes">Diagonal stripes</option><option value="burst">Light burst</option><option value="none">None</option></select></div>
+      </div>
+      <div class="grid2">
+        <div><label for="edTextColor">Text colour</label><input id="edTextColor" type="color" value="#ffffff" style="height:40px;padding:4px"></div>
+        <div><label for="edHlColor">Highlight colour</label><input id="edHlColor" type="color" value="#facc15" style="height:40px;padding:4px"></div>
+      </div>
+      <div class="ctrl"><label for="edSize">Headline size <output id="oSize"></output></label><input id="edSize" type="range" min="4" max="20" value="9"></div>
+      <div class="ctrl"><label for="edTextOffset">Text up / down <output id="oTextOffset"></output></label><input id="edTextOffset" type="range" min="-30" max="30" value="0"></div>
+
+      <h3>Portrait</h3>
+      <label style="display:flex;gap:8px;align-items:center"><input id="edPortraitOn" type="checkbox" checked style="width:auto"> Show portrait</label>
+      <div class="ctrl"><label for="edPScale">Portrait size <output id="oPScale"></output></label><input id="edPScale" type="range" min="40" max="100" value="86"></div>
+      <div class="ctrl"><label for="edPX">Portrait left / right <output id="oPX"></output></label><input id="edPX" type="range" min="0" max="100" value="78"></div>
+      <div class="ctrl"><label for="edPY">Portrait up / down <output id="oPY"></output></label><input id="edPY" type="range" min="0" max="100" value="100"></div>
+      <label for="edFilter">Colour mood for portrait</label>
+      <select id="edFilter"><option value="auto">Auto from topic</option><option value="none">None</option><option value="happy">Happy warm</option><option value="excited">Excited vivid</option><option value="sad">Sad cool</option><option value="shock">Shock contrast</option><option value="angry">Angry red</option><option value="serious">Serious muted</option><option value="fear">Fear dark</option></select>
+
+      <h3>Background</h3>
+      <div class="grid2">
+        <div><label for="edBgFit">Background fit</label>
+          <select id="edBgFit"><option value="cover">Fill (crop edges)</option><option value="contain">Full square with blurred edges</option></select></div>
+        <div><label for="edBgPos">Background shift</label>
+          <select id="edBgPos"><option value="0,0">Centre</option><option value="-1,0">Left</option><option value="1,0">Right</option><option value="0,-1">Top</option><option value="0,1">Bottom</option></select></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ RIGHT: PREVIEW ============ -->
+  <aside class="card preview">
+    <h2>Live preview</h2>
+    <div class="stage"><canvas id="preview" width="1080" height="1080"></canvas></div>
+    <p id="info" class="info">Choose a format and create a thumbnail.</p>
+    <div class="btn-row" style="margin-top:0">
+      <button id="dlPngBtn" class="btn btn-primary" type="button" style="flex:1">Download PNG</button>
+      <button id="dlJpgBtn" class="btn" type="button" style="flex:1">Download JPG</button>
+    </div>
+    <p class="notice">Downloads use the exact selected size. Text is kept inside safe margins.</p>
+  </aside>
+</main>
+
+<div id="overlay" class="overlay hidden" role="status" aria-live="polite">
+  <div class="spinner"></div>
+  <p id="overlayText">Working…</p>
+  <div class="progress"><div id="progressBar"></div></div>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   CONFIGURATION: paste your deployed Apps Script Web App URL.
+   It must start with https://script.google.com/ and end with /exec.
+   No Cloudflare keys go in this file.
+   ===================================================================== */
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyPwG-GOsE2fkHHCFJ5ENGjY6KjF6Zke7sxvqt781rhyBurz-lPIBKCL0EijUmE_B0tmA/exec';
+
+const REQUEST_TIMEOUT_MS = 25000;
+const BG_TIMEOUT_MS = 90000;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MIN_SIDE = 240, MAX_SIDE = 4096, MAX_AREA = 8000000;
+const BG_SIZE = 512;
+const DB_NAME = 'aitc-photos';
+const DB_STORE = 'photos';
+const SAVED_KEY = 'savedSelfie';
+
+const FONTS = {
+  noto: "'Noto Sans Devanagari', 'Arial Black', Impact, sans-serif",
+  impact: "Impact, 'Arial Black', 'Noto Sans Devanagari', sans-serif",
+  serif: "Georgia, 'Noto Sans Devanagari', serif",
+  clean: "Verdana, 'Noto Sans Devanagari', sans-serif"
+};
+
+/* Platforms and formats (exact sizes from the brief). */
+const PLATFORMS = {
+  instagram: [
+    { id: 'reel', label: 'Reel Cover', w: 1080, h: 1920 },
+    { id: 'story', label: 'Story', w: 1080, h: 1920 },
+    { id: 'square', label: 'Square Post', w: 1080, h: 1080 },
+    { id: 'portrait', label: 'Portrait Post', w: 1080, h: 1350 }
+  ],
+  youtube: [
+    { id: 'thumb', label: 'Thumbnail', w: 1280, h: 720 },
+    { id: 'shorts', label: 'Shorts Cover', w: 1080, h: 1920 }
+  ],
+  facebook: [
+    { id: 'landscape', label: 'Landscape Post', w: 1200, h: 630 },
+    { id: 'fbsquare', label: 'Square Post', w: 1080, h: 1080 }
+  ],
+  custom: []
+};
+
+/* Topic categories: keywords and a background theme for the AI prompt. */
+const CATEGORIES = {
+  education: { name: 'Education and exams', words: ['exam','marks','result','padhai','study','school','college','test','paper','student','class','pass','fail','padhna'], theme: 'classroom study desk with notebooks and books, soft warm window light', mood: 'serious and motivating' },
+  finance: { name: 'Money and finance', words: ['paise','paisa','money','income','earn','kamaye','salary','invest','bank','profit','rupee','₹','loan','bachat','savings','bachao'], theme: 'modern city skyline at dusk with soft gold light and abstract charts', mood: 'exciting and confident' },
+  tech: { name: 'Technology and AI', words: ['ai','tech','app','phone','coding','code','software','laptop','robot','internet','website','chatgpt'], theme: 'futuristic dark blue space with glowing circuit lines and soft light', mood: 'curious and modern' },
+  health: { name: 'Health and fitness', words: ['health','fitness','gym','diet','weight','yoga','doctor','workout','exercise'], theme: 'bright clean wellness setting with soft green and white tones', mood: 'fresh and motivating' },
+  business: { name: 'Business', words: ['business','startup','shop','sales','customer','dhandha','vyapar','brand','market','office','company'], theme: 'modern office with glass windows and soft daylight', mood: 'confident and professional' },
+  travel: { name: 'Travel', words: ['travel','trip','india','goa','mountain','beach','visit','tour','ghumna','holiday'], theme: 'scenic landscape at golden hour with soft clouds', mood: 'happy and adventurous' },
+  food: { name: 'Food', words: ['food','recipe','cooking','khana','street','restaurant','cook','kitchen'], theme: 'warm kitchen table with colourful fresh ingredients and soft bokeh', mood: 'warm and happy' },
+  news: { name: 'News and warnings', words: ['news','breaking','update','warning','alert','scam','fraud','truth','sach','secret'], theme: 'dark newsroom background with red accent lights', mood: 'shocking and urgent' }
+};
+
+/* Words that suggest an emotion (English and Hinglish). */
+const EMO_WORDS = {
+  sad: ['fail','failed','failure','bad','marks','loss','dukh','nuksan','sad','problem','mistake','lost','broke'],
+  excited: ['earn','paise','money','win','free','amazing','kamaye','profit','bonus','deal','save','bachao'],
+  shocked: ['secret','hidden','truth','scam','exposed','warning','shocking','sach','raaz'],
+  surprised: ['wow','unbelievable','finally','incredible','unexpected'],
+  angry: ['worst','fake','fraud','stop','galat','lie','ban','wrong'],
+  happy: ['happy','fun','joy','love','khushi','celebrate','masti'],
+  serious: ['explained','guide','analysis','facts','report','news','history','complete','business'],
+  confused: ['confused','confusion','samajh','doubt','unclear'],
+  thinking: ['how','kaise','think','soch','why','kyun','trick','tips'],
+  laughing: ['funny','comedy','lol','hasna','laugh','meme'],
+  motivational: ['success','dream','journey','start','begin','achieve','goal','safalta'],
+  confident: ['proven','master','expert','best','pro','guaranteed']
+};
+
+/* Emotion to suggested expression (the app never changes the face itself). */
+const EXPRESSION_FOR = {
+  happy: 'Happy', excited: 'Excited', surprised: 'Surprised', shocked: 'Shocked',
+  sad: 'Sad', angry: 'Angry', serious: 'Serious', confused: 'Confused',
+  thinking: 'Thinking', laughing: 'Laughing', motivational: 'Excited', confident: 'Serious'
+};
+
+/* Colour grades for the portrait (CSS filter strings for Canvas). */
+const FILTERS = {
+  none: '',
+  happy: 'brightness(1.06) contrast(1.06) saturate(1.25)',
+  excited: 'brightness(1.05) contrast(1.08) saturate(1.3)',
+  sad: 'brightness(0.9) contrast(1.06) saturate(0.55) hue-rotate(-10deg)',
+  shock: 'contrast(1.18) saturate(1.1)',
+  angry: 'contrast(1.16) saturate(1.2) hue-rotate(-8deg)',
+  serious: 'contrast(1.05) saturate(0.85)',
+  fear: 'brightness(0.92) contrast(1.1) saturate(0.7)'
+};
+const FILTER_FOR = {
+  happy: 'happy', excited: 'excited', surprised: 'shock', shocked: 'shock', sad: 'sad',
+  angry: 'angry', serious: 'serious', confused: 'none', thinking: 'none', laughing: 'happy',
+  fearful: 'fear', confident: 'none', motivational: 'happy'
+};
+
+/* Ready-made design styles. */
+const STYLES = {
+  bold:  { textColor: '#ffffff', hl: '#facc15', outline: '#000000', textStyle: 'outline', deco: 'circles', accent: '#f97316', font: 'noto' },
+  clean: { textColor: '#ffffff', hl: '#ffffff', outline: '#111111', textStyle: 'shadow', deco: 'none', accent: '#60a5fa', font: 'clean' },
+  neon:  { textColor: '#e0f7ff', hl: '#22d3ee', outline: '#0e7490', textStyle: 'shadow', deco: 'stripes', accent: '#22d3ee', font: 'impact' },
+  gold:  { textColor: '#fde68a', hl: '#d4af37', outline: '#3f2e0a', textStyle: 'outline', deco: 'burst', accent: '#d4af37', font: 'serif' },
+  red:   { textColor: '#ffffff', hl: '#ef4444', outline: '#000000', textStyle: 'box', deco: 'circles', accent: '#ef4444', font: 'impact' }
+};
+
+/* =====================================================================
+   STATE
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const state = {
+  saved: null,          // saved selfie record from IndexedDB {dataUrl, savedAt}
+  current: null,        // current photo: {dataUrl, img, cutout, source}
+  expr: null,           // optional expression photo: {img, cutout}
+  bg: null,             // {img, prompt} - one 512 x 512 background
+  analysis: null,
+  analysisKey: '',
+  platform: 'instagram',
+  fmt: { id: 'reel', label: 'Reel Cover', w: 1080, h: 1920 },
+  ed: defaultEd(),
+  stream: null,
+  busy: false,
+  renderTimer: null,
+  cfReady: false
+};
+
+function defaultEd() {
+  return {
+    headline: '', sub: '', style: 'bold', font: 'noto', align: 'left', textStyle: 'outline',
+    textPos: 'top', textOffset: 0, deco: 'circles', size: 0.09, textColor: '#ffffff', hl: '#facc15',
+    outline: '#000000', subColor: '#f8fafc', portraitOn: true, portraitScale: 0.86,
+    portraitX: 0.5, portraitY: 1, filterKey: 'auto', bgFit: 'cover', bgX: 0, bgY: 0
+  };
+}
+
+/* =====================================================================
+   SMALL HELPERS
+   ===================================================================== */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+const getTitle = () => $('titleInput').value.replace(/\s+/g, ' ').trim();
+const slug = t => (t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40).replace(/^-|-$/g, '')) || 'image';
+
+function toast(message, type = 'info', ms = 3800) {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = message;
+  $('toasts').appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, ms);
+}
+function showOverlay(text, pct) {
+  $('overlay').classList.remove('hidden');
+  $('overlayText').textContent = text;
+  $('progressBar').style.width = pct + '%';
+}
+function hideOverlay() { $('overlay').classList.add('hidden'); }
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Image failed to load'));
+    img.src = src;
+  });
+}
+
+/** Compresses a photo to JPEG (max 1024 px, under 5 MB). */
+function compressToJpeg(source) {
+  const sw = source.naturalWidth || source.videoWidth || source.width;
+  const sh = source.naturalHeight || source.videoHeight || source.height;
+  const scale = Math.min(1, 1024 / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
+  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+  let q = 0.9, url = c.toDataURL('image/jpeg', q);
+  while (Math.floor((url.length - url.indexOf(',') - 1) * 0.75) > 5 * 1024 * 1024 && q > 0.5) {
+    q = Math.round((q - 0.1) * 10) / 10;
+    url = c.toDataURL('image/jpeg', q);
+  }
+  c.width = 0; c.height = 0;
+  return url;
+}
+
+/* =====================================================================
+   INDEXEDDB (user photos; never LocalStorage for image files)
+   ===================================================================== */
+function openDB() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('IndexedDB not available')); return; }
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbGet(key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const q = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key);
+    q.onsuccess = () => resolve(q.result || null);
+    q.onerror = () => reject(q.error);
+  });
+}
+async function idbPut(key, value) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function idbDelete(key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/* =====================================================================
+   BACKGROUND REMOVAL (browser-side, MediaPipe Selfie Segmentation)
+   ===================================================================== */
+let segmenter = null, segResolve = null;
+function getSegmenter() {
+  if (typeof SelfieSegmentation === 'undefined') return null;
+  if (!segmenter) {
+    segmenter = new SelfieSegmentation({ locateFile: f => 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/' + f });
+    segmenter.setOptions({ modelSelection: 1 });
+    segmenter.onResults(r => { if (segResolve) { const f = segResolve; segResolve = null; f(r); } });
+  }
+  return segmenter;
+}
+function runSegmentation(seg, canvas) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { segResolve = null; reject(new Error('timed out')); }, 25000);
+    segResolve = r => { clearTimeout(timer); resolve(r.segmentationMask); };
+    seg.send({ image: canvas }).catch(err => { clearTimeout(timer); segResolve = null; reject(err); });
+  });
+}
+/** Manual fallback: a soft oval mask, used when the model cannot load. */
+function featherCutout(src) {
+  const out = document.createElement('canvas');
+  out.width = src.width; out.height = src.height;
+  const ctx = out.getContext('2d');
+  ctx.drawImage(src, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  const g = ctx.createRadialGradient(out.width * 0.5, out.height * 0.45, out.width * 0.2, out.width * 0.5, out.height * 0.5, out.width * 0.6);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.75, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, out.width, out.height);
+  return out;
+}
+async function makeCutout(img) {
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const scale = Math.min(1, 800 / Math.max(iw, ih));
+  const w = Math.round(iw * scale), h = Math.round(ih * scale);
+  const src = document.createElement('canvas');
+  src.width = w; src.height = h;
+  src.getContext('2d').drawImage(img, 0, 0, w, h);
+
+  let mask = null;
+  const seg = getSegmenter();
+  if (seg) { try { mask = await runSegmentation(seg, src); } catch (e) { mask = null; } }
+  if (!mask) return featherCutout(src);
+
+  const m = document.createElement('canvas');
+  m.width = w; m.height = h;
+  const mx = m.getContext('2d');
+  mx.drawImage(mask, 0, 0, w, h);
+  const d = mx.getImageData(0, 0, w, h);
+  for (let i = 0; i < d.data.length; i += 4) d.data[i + 3] = d.data[i];   // mask red channel -> alpha
+  mx.putImageData(d, 0, 0);
+
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const ox = out.getContext('2d');
+  ox.drawImage(src, 0, 0);
+  ox.globalCompositeOperation = 'destination-in';
+  ox.drawImage(m, 0, 0);
+  return out;
+}
+
+/* =====================================================================
+   PHOTOS: SAVED SELFIE, CURRENT PHOTO, EXPRESSION PHOTO
+   ===================================================================== */
+async function setCurrent(dataUrl, source) {
+  showOverlay('Removing background on your device…', 40);
+  try {
+    const img = await loadImage(dataUrl);
+    const cutout = await makeCutout(img);
+    state.current = { dataUrl, img, cutout, source };
+    toast('Photo ready. Background removed.', 'success', 2400);
+  } catch (err) {
+    toast('Could not process this photo: ' + err.message + '. Try another photo.', 'error', 5000);
+  } finally {
+    hideOverlay();
+    updateUI();
+    scheduleRender();
+  }
+}
+
+async function loadSaved() {
+  try {
+    state.saved = await idbGet(SAVED_KEY);
+  } catch (e) {
+    state.saved = null;
+    toast('Saved photos are not available in this browser.', 'warn', 5000);
+  }
+}
+
+async function saveCurrent() {
+  if (!state.current) { toast('Upload or capture a photo first.', 'warn'); return; }
+  if (state.saved && !confirm('Replace your saved selfie with this photo?')) return;
+  try {
+    const record = { dataUrl: state.current.dataUrl, savedAt: new Date().toISOString() };
+    await idbPut(SAVED_KEY, record);
+    state.saved = record;
+    state.current.source = 'saved';
+    toast('Selfie saved on this device.', 'success');
+  } catch (err) {
+    toast('Could not save the selfie in this browser.', 'error');
+  }
+  updateUI();
+}
+
+async function useSaved() {
+  if (!state.saved) return;
+  await setCurrent(state.saved.dataUrl, 'saved');
+}
+
+async function deleteSaved() {
+  if (!state.saved) return;
+  if (!confirm('Delete your saved selfie? This cannot be undone.')) return;
+  try { await idbDelete(SAVED_KEY); } catch (e) {}
+  state.saved = null;
+  if (state.current && state.current.source === 'saved') state.current = null;
+  toast('Saved selfie deleted.', 'info');
+  updateUI();
+  scheduleRender();
+}
+
+/* Camera (preview only; the capture is compressed and kept as the current photo). */
+async function startCamera() {
+  if (!window.isSecureContext) { toast('Webcam needs HTTPS or localhost.', 'error', 6000); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Camera not supported here. Use Upload.', 'error', 6000); return; }
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (err) {
+    const msgs = { NotAllowedError: 'Camera permission denied.', NotFoundError: 'No camera found. Use Upload.', NotReadableError: 'Camera is used by another app.' };
+    toast(msgs[err.name] || ('Camera error: ' + err.message), 'error', 6000);
+    return;
+  }
+  const v = $('camera');
+  v.srcObject = state.stream;
+  await v.play().catch(() => {});
+  updateUI();
+}
+function stopCamera() {
+  if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+  $('camera').srcObject = null;
+  updateUI();
+}
+async function captureCamera() {
+  const v = $('camera');
+  if (!state.stream || !v.videoWidth) { toast('Camera not ready.', 'warn'); return; }
+  const raw = document.createElement('canvas');
+  raw.width = v.videoWidth; raw.height = v.videoHeight;
+  const ctx = raw.getContext('2d');
+  ctx.translate(raw.width, 0); ctx.scale(-1, 1);   // mirror so the saved photo matches the preview
+  ctx.drawImage(v, 0, 0);
+  const url = compressToJpeg(raw);
+  raw.width = 0; raw.height = 0;
+  stopCamera();
+  await setCurrent(url, 'camera');
+}
+
+/* Expression photo (optional, never saved). */
+async function setExpression(dataUrl) {
+  try {
+    const img = await loadImage(dataUrl);
+    state.expr = { img, cutout: await makeCutout(img) };
+    toast('Expression photo added.', 'success', 2400);
+  } catch (err) {
+    toast('Could not use this expression photo.', 'error');
+  }
+  updateUI();
+}
+
+/* =====================================================================
+   TOPIC ANALYSIS (JavaScript rules; backend adds an optional summary)
+   ===================================================================== */
+function tokenizeText(text) {
+  return String(text).toLowerCase().replace(/[^\p{L}\p{M}\p{N}₹\s]/gu, ' ').split(/\s+/).filter(Boolean);
+}
+
+function localAnalyze(title, topic, keywordsText) {
+  const text = [title, topic, keywordsText].join(' ');
+  const tokens = tokenizeText(text);
+  const set = new Set(tokens);
+
+  // Category: most matching words wins.
+  let bestCat = null, bestScore = 0;
+  Object.keys(CATEGORIES).forEach(key => {
+    const score = CATEGORIES[key].words.filter(w => set.has(w) || (w === '₹' && text.includes('₹'))).length;
+    if (score > bestScore) { bestScore = score; bestCat = key; }
+  });
+  const category = bestCat ? CATEGORIES[bestCat] : { name: 'General', theme: 'abstract studio backdrop with soft gradient light and depth', mood: 'clear and friendly' };
+
+  // Emotion scores.
+  const scores = {};
+  Object.keys(EMO_WORDS).forEach(e => { scores[e] = EMO_WORDS[e].filter(w => set.has(w)).length; });
+  const ranked = Object.keys(scores).filter(e => scores[e] > 0).sort((a, b) => scores[b] - scores[a]);
+  const primary = ranked[0] || (bestCat ? 'serious' : 'happy');
+  const secondary = ranked[1] || 'confident';
+  const expression = EXPRESSION_FOR[primary] || 'Happy';
+
+  // Keywords (title and extra keywords first).
+  const STOP = new Set(['the','a','an','and','or','of','to','in','on','for','with','is','are','my','your','how','from','se','ka','ki','ke','ko','hai','me','mein','aur','ya','ek','kya','kaise','kaun','hai']);
+  const keywords = [...new Set(tokenizeText(keywordsText + ' ' + title).filter(w => w.length > 2 && !STOP.has(w)))].slice(0, 8);
+
+  // Headline and supporting text ideas (wording only, no invented facts).
+  const main = (keywords[0] || 'TOPIC').toUpperCase();
+  const headlines = [...new Set([
+    (title.toUpperCase().split(' ').slice(0, 4).join(' ')),
+    main + ' TRICK!',
+    main + ' SECRET',
+    main + ' GUIDE',
+    primary === 'sad' ? 'BAD MARKS? YE DEKHO' : 'ZAROOR DEKHO!'
+  ].map(s => s.slice(0, 40)))];
+  const support = ['Poori video dekho', 'Step by step samjhaya', 'Ek baar zaroor dekho'];
+
+  // Background prompt for FLUX (no people, no text).
+  const prompt = `${category.theme}. Subject: ${keywords.slice(0, 4).join(', ') || title}. ` +
+    `Mood: ${category.mood}. Photorealistic, cinematic lighting, high detail, ` +
+    `empty space for text, no people, no faces, no text, no logos, square composition.`;
+
+  return {
+    categoryName: category.name,
+    theme: category.theme,
+    mood: category.mood,
+    emotion: { primary, secondary },
+    expression,
+    keywords,
+    headlines,
+    support,
+    prompt: prompt.slice(0, 600),
+    summary: ''
+  };
+}
+
+async function analyzeText() {
+  const title = getTitle();
+  if (title.length < 2) { toast('Enter a video title first.', 'error'); return false; }
+  const topic = $('topicInput').value.trim();
+  const kw = $('keywordInput').value.trim();
+  const analysis = localAnalyze(title, topic, kw);
+  state.analysis = analysis;
+  state.analysisKey = title + '|' + topic + '|' + kw;
+  renderAnalysis(analysis);
+
+  // Fill the editor with the top suggestions if empty.
+  if (!$('edHeadline').value.trim()) $('edHeadline').value = analysis.headlines[0];
+  if (!$('edSub').value.trim()) $('edSub').value = analysis.support[0];
+  syncEditToState();
+  scheduleRender();
+
+  // Optional research summary from the backend (Wikipedia).
+  if (isBackendReady()) {
+    try {
+      const data = await callScript({ action: 'research', title }, REQUEST_TIMEOUT_MS, 2);
+      state.analysis.summary = (data.research && data.research.topicSummary) || '';
+      $('aSummary').textContent = state.analysis.summary;
+    } catch (e) {
+      $('aSummary').textContent = '';
+    }
+  }
+  return true;
+}
+
+function renderAnalysis(a) {
+  $('analysisBox').classList.remove('hidden');
+  $('aCategory').textContent = a.categoryName;
+  $('aMood').textContent = a.mood;
+  $('aExpr').textContent = a.expression + ' (use an expression photo if you need a different face)';
+  $('aTheme').textContent = a.theme;
+  const kb = $('aKeywords'); kb.textContent = '';
+  a.keywords.forEach(k => { const s = document.createElement('span'); s.className = 'pill'; s.textContent = k; kb.appendChild(s); });
+  fillChips('headlineChips', a.headlines, v => { $('edHeadline').value = v; syncEditToState(); scheduleRender(); });
+  fillChips('supportChips', a.support, v => { $('edSub').value = v; syncEditToState(); scheduleRender(); });
+  $('aSummary').textContent = a.summary || '';
+}
+function fillChips(id, items, onPick) {
+  const box = $(id); box.textContent = '';
+  items.forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pill'; b.style.cursor = 'pointer'; b.textContent = t;
+    b.addEventListener('click', () => onPick(t));
+    box.appendChild(b);
+  });
+}
+
+/* =====================================================================
+   BACKEND (Apps Script) CALLS
+   ===================================================================== */
+function isBackendReady() {
+  return APPS_SCRIPT_URL.startsWith('https://script.google.com/') && !APPS_SCRIPT_URL.includes('PASTE_');
+}
+
+async function callScript(payload, timeoutMs, retries) {
+  if (!isBackendReady()) throw Object.assign(new Error('Backend URL is not set'), { fatal: true });
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // avoids CORS preflight
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
+      });
+      if (!res.ok) throw new Error('Server HTTP ' + res.status);
+      let body;
+      try { body = JSON.parse(await res.text()); } catch (e) { throw new Error('Invalid response from server'); }
+      if (!body.ok) throw Object.assign(new Error(body.error || 'Request failed'), { fatal: true, code: body.code });
+      return body.data;
+    } catch (err) {
+      lastErr = err.name === 'AbortError' ? new Error('Request timed out') : err;
+      if (err.fatal) break;
+      await sleep(900 * (attempt + 1));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr;
+}
+
+async function checkBackend() {
+  if (!isBackendReady()) { setPill('backendPill', 'unset', 'Backend: URL not set'); setPill('cfPill', 'off', 'Cloudflare: unknown'); return; }
+  try {
+    const res = await fetch(APPS_SCRIPT_URL, { method: 'GET' });
+    const body = JSON.parse(await res.text());
+    setPill('backendPill', body.ok ? 'ok' : 'off', body.ok ? 'Backend: connected' : 'Backend: error');
+    state.cfReady = !!body.cloudflareConfigured;
+    setPill('cfPill', state.cfReady ? 'ok' : 'off', state.cfReady ? 'Cloudflare: ready' : 'Cloudflare: not configured');
+  } catch (e) {
+    setPill('backendPill', 'off', 'Backend: offline');
+    setPill('cfPill', 'off', 'Cloudflare: unknown');
+  }
+}
+function setPill(id, status, text) {
+  const el = $(id);
+  el.className = 'pill' + (status === 'ok' ? ' ok' : status === 'off' ? ' off' : '');
+  el.textContent = text;
+}
+
+/* Requests one 512 x 512 background from Cloudflare (through Apps Script). */
+async function requestBackground(prompt) {
+  showOverlay('Creating AI background (512 × 512)…', 30);
+  try {
+    const data = await callScript({ action: 'background', prompt }, BG_TIMEOUT_MS, 0);
+    const dataUrl = `data:${data.mime || 'image/jpeg'};base64,${data.image}`;
+    const raw = await loadImage(dataUrl);
+    // Normalise to exactly 512 x 512 in the browser (no extra API call).
+    const sq = document.createElement('canvas');
+    sq.width = BG_SIZE; sq.height = BG_SIZE;
+    const sctx = sq.getContext('2d');
+    const s = Math.max(BG_SIZE / raw.naturalWidth, BG_SIZE / raw.naturalHeight);
+    const dw = raw.naturalWidth * s, dh = raw.naturalHeight * s;
+    sctx.drawImage(raw, (BG_SIZE - dw) / 2, (BG_SIZE - dh) / 2, dw, dh);
+    const img = await loadImage(sq.toDataURL('image/png'));
+    state.bg = { img, prompt };
+    setStatus('bgStatus', 'ok', '✓ Background ready (512 × 512). It is reused for every format.');
+    return true;
+  } catch (err) {
+    const msg = err.code === 'QUOTA' ? err.message
+      : err.code === 'RATE_LIMIT' ? err.message
+      : err.code === 'NOT_CONFIGURED' ? err.message
+      : 'Background could not be created: ' + err.message + '. A design background will be used.';
+    setStatus('bgStatus', '', msg);
+    toast(msg, 'warn', 6500);
+    return false;
+  } finally {
+    hideOverlay();
+  }
+}
+
+function setStatus(id, cls, text) {
+  const el = $(id);
+  el.className = 'status' + (cls ? ' ' + cls : '');
+  el.textContent = text;
+}
+
+/* =====================================================================
+   FORMATS
+   ===================================================================== */
+function renderPlatform(platform) {
+  state.platform = platform;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('sel', t.dataset.platform === platform));
+  $('customBox').classList.toggle('hidden', platform !== 'custom');
+  const box = $('formatCards'); box.textContent = '';
+  const list = PLATFORMS[platform];
+  if (platform === 'custom') {
+    applyCustom();
+    return;
+  }
+  list.forEach(f => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fmt' + (state.fmt.id === f.id && state.fmt.platform === platform ? ' sel' : '');
+    const ratio = f.w / f.h;
+    const boxEl = document.createElement('div');
+    boxEl.className = 'box';
+    boxEl.style.width = Math.round(56 * Math.min(1.4, ratio)) + 'px';
+    boxEl.style.height = Math.round(56 * Math.min(1.4, 1 / ratio)) + 'px';
+    boxEl.style.marginBottom = '8px';
+    const name = document.createElement('b'); name.textContent = f.label;
+    const size = document.createElement('small'); size.textContent = f.w + ' × ' + f.h;
+    b.append(boxEl, name, size);
+    b.addEventListener('click', () => setFormat({ id: f.id, label: f.label, w: f.w, h: f.h, platform }));
+    box.appendChild(b);
+  });
+  setFormat(state.fmt.platform === platform ? state.fmt : { id: list[0].id, label: list[0].label, w: list[0].w, h: list[0].h, platform }, true);
+}
+
+function validDims(w, h) {
+  if (!Number.isInteger(w) || !Number.isInteger(h)) return 'Width and height must be whole numbers.';
+  if (w < MIN_SIDE || h < MIN_SIDE) return 'Minimum size is ' + MIN_SIDE + ' px per side.';
+  if (w > MAX_SIDE || h > MAX_SIDE) return 'Maximum size is ' + MAX_SIDE + ' px per side.';
+  if (w * h > MAX_AREA) return 'That size is too large. Keep width × height under ' + MAX_AREA.toLocaleString() + ' pixels.';
+  return '';
+}
+
+function applyCustom() {
+  const w = Number($('cw').value), h = Number($('ch').value);
+  const err = validDims(w, h);
+  if (err) { toast(err, 'error', 5000); return; }
+  setFormat({ id: 'custom', label: 'Custom', w, h, platform: 'custom' });
+}
+
+function setFormat(f, silent) {
+  state.fmt = f;
+  const wide = f.w > f.h;
+  // Sensible defaults for each shape: wide formats put the person on the right, tall formats put text on top.
+  state.ed.portraitX = wide ? 0.78 : 0.5;
+  state.ed.portraitY = 1;
+  state.ed.textPos = wide ? 'middle' : 'top';
+  state.ed.textOffset = 0;
+  $('edPX').value = Math.round(state.ed.portraitX * 100);
+  $('edTextPos').value = state.ed.textPos;
+  $('edTextOffset').value = 0;
+  $('formatInfo').textContent = `${f.label}: ${f.w} × ${f.h} px (${wide ? 'landscape' : f.w === f.h ? 'square' : 'portrait'})`;
+  document.querySelectorAll('.fmt').forEach(el => el.classList.remove('sel'));
+  if (!silent) renderPlatform(f.platform);
+  syncEditUI();
+  scheduleRender();
+}
+
+/* =====================================================================
+   COMPOSITION (Canvas). Every output is exactly fmt.w x fmt.h.
+   ===================================================================== */
+function coverDraw(ctx, img, dx, dy, dw, dh, ox, oy) {
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const s = Math.max(dw / iw, dh / ih);
+  const cw = dw / s, ch = dh / s;
+  const maxX = (iw - cw) / 2, maxY = (ih - ch) / 2;
+  ctx.drawImage(img, maxX + ox * maxX, maxY + oy * maxY, cw, ch, dx, dy, dw, dh);
+}
+
+function drawBackground(ctx, W, H, ed, preset) {
+  if (state.bg) {
+    if (ed.bgFit === 'contain') {
+      // Blurred, stretched-to-fill layer behind the full square. Never distorts the square.
+      ctx.save(); ctx.filter = 'blur(30px) brightness(0.75)';
+      coverDraw(ctx, state.bg.img, -40, -40, W + 80, H + 80, 0, 0);
+      ctx.restore();
+      const s = Math.min(W, H);
+      ctx.drawImage(state.bg.img, (W - s) / 2, (H - s) / 2, s, s);
+    } else {
+      coverDraw(ctx, state.bg.img, 0, 0, W, H, ed.bgX, ed.bgY);
+    }
+  } else {
+    // Design fallback when no AI background exists yet.
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#1f2937'); g.addColorStop(1, '#05060a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  // Soft darkening so text stays readable.
+  const shade = ctx.createLinearGradient(0, 0, 0, H);
+  shade.addColorStop(0, 'rgba(0,0,0,0.35)'); shade.addColorStop(0.5, 'rgba(0,0,0,0.12)'); shade.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
+}
+
+function drawDecorations(ctx, W, H, ed, accent) {
+  if (ed.deco === 'none') return;
+  ctx.save();
+  if (ed.deco === 'circles') {
+    for (let i = 0; i < 6; i++) {
+      const r = Math.min(W, H) * (0.08 + ((i * 37) % 10) / 60);
+      const x = ((i * 191) % 100) / 100 * W, y = ((i * 113) % 100) / 100 * H;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, hexA(accent, 0.28)); g.addColorStop(1, hexA(accent, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (ed.deco === 'stripes') {
+    ctx.globalAlpha = 0.12; ctx.fillStyle = accent;
+    ctx.translate(W / 2, H / 2); ctx.rotate(-0.4);
+    for (let x = -W * 2; x < W * 2; x += Math.max(60, W / 14)) ctx.fillRect(x, -H * 2, Math.max(18, W / 60), H * 4);
+  } else if (ed.deco === 'burst') {
+    ctx.globalAlpha = 0.14; ctx.fillStyle = accent;
+    const cx = W * 0.5, cy = H * 0.45;
+    for (let i = 0; i < 24; i++) {
+      const a0 = (i / 24) * Math.PI * 2, a1 = a0 + Math.PI / 24 * 0.6;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a0) * W * 2, cy + Math.sin(a0) * W * 2);
+      ctx.lineTo(cx + Math.cos(a1) * W * 2, cy + Math.sin(a1) * W * 2);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function hexA(hex, a) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function portraitRect(W, H, ed, cut) {
+  const ar = cut.width / cut.height;
+  let pH = H * ed.portraitScale, pW = pH * ar;
+  const maxW = W * 0.96;
+  if (pW > maxW) { pW = maxW; pH = pW / ar; }
+  return { x: (W - pW) * ed.portraitX, y: (H - pH) * ed.portraitY, w: pW, h: pH };
+}
+
+function resolveFilter(ed, emotion) {
+  if (ed.filterKey === 'none') return '';
+  const key = ed.filterKey === 'auto' ? (FILTER_FOR[emotion] || 'none') : ed.filterKey;
+  return FILTERS[key] || '';
+}
+
+function drawPortrait(ctx, W, H, ed, accent, emotion) {
+  const cur = state.current;
+  if (!ed.portraitOn || !cur || !cur.cutout) return null;
+  const r = portraitRect(W, H, ed, cur.cutout);
+  // Soft light behind the person
+  ctx.save();
+  const g = ctx.createRadialGradient(r.x + r.w / 2, r.y + r.h * 0.4, r.w * 0.1, r.x + r.w / 2, r.y + r.h * 0.4, r.w * 0.8);
+  g.addColorStop(0, hexA(accent, 0.45)); g.addColorStop(1, hexA(accent, 0));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  // Ground shadow
+  ctx.save(); ctx.filter = 'blur(14px)'; ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.beginPath(); ctx.ellipse(r.x + r.w / 2, r.y + r.h - 4, r.w * 0.36, Math.max(10, r.h * 0.02), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // Person with colour mood and shadow
+  ctx.save();
+  ctx.filter = (resolveFilter(ed, emotion) + ' ').trim() || 'none';
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 8;
+  ctx.drawImage(cur.cutout, r.x, r.y, r.w, r.h);
+  ctx.restore();
+  return r;
+}
+
+function wrapWords(ctx, words, maxW) {
+  const lines = [];
+  const space = ctx.measureText(' ').width;
+  let cur = [], curW = 0;
+  words.forEach(w => {
+    const ww = ctx.measureText(w.text).width;
+    const add = cur.length ? curW + space + ww : ww;
+    if (cur.length && add > maxW) { lines.push({ words: cur, width: curW }); cur = [w]; curW = ww; }
+    else { cur.push(w); curW = add; }
+  });
+  if (cur.length) lines.push({ words: cur, width: curW });
+  return lines;
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function paintWord(ctx, text, x, y, w, size, hi, ed) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  if (hi) {
+    const padX = size * 0.1, h = size * 0.95;
+    ctx.fillStyle = ed.hl;
+    ctx.beginPath(); roundRectPath(ctx, x - padX, y - h * 0.8, w + padX * 2, h, size * 0.12); ctx.fill();
+    ctx.fillStyle = '#000000';
+    ctx.fillText(text, x, y);
+  } else if (ed.textStyle === 'box') {
+    const padX = size * 0.08, h = size * 0.95;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.beginPath(); roundRectPath(ctx, x - padX, y - h * 0.8, w + padX * 2, h, size * 0.1); ctx.fill();
+    ctx.fillStyle = ed.textColor;
+    ctx.fillText(text, x, y);
+  } else if (ed.textStyle === 'outline') {
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = size * 0.2;
+    ctx.strokeStyle = ed.outline; ctx.lineWidth = Math.max(5, size * 0.14);
+    ctx.strokeText(text, x, y);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = ed.textColor;
+    ctx.fillText(text, x, y);
+  } else if (ed.textStyle === 'shadow') {
+    ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = size * 0.25; ctx.shadowOffsetY = size * 0.06;
+    ctx.fillStyle = ed.textColor;
+    ctx.fillText(text, x, y);
+  } else {
+    ctx.fillStyle = ed.textColor;
+    ctx.fillText(text, x, y);
+  }
+  ctx.restore();
+}
+
+/* Headline and supporting text in a safe-margin box. */
+function drawText(ctx, W, H, ed, emotion, portraitRectOrNull) {
+  const margin = Math.round(Math.min(W, H) * 0.06);
+  const wide = W > H;
+  let boxW = wide ? W * 0.56 : W - margin * 2;
+  if (wide && ed.portraitOn && ed.portraitX > 0.5) {
+    // Person on the right: text stays on the left.
+  } else if (wide && ed.portraitOn && ed.portraitX <= 0.5) {
+    // Person on the left: text moves to the right side.
+  }
+  let x;
+  if (ed.align === 'left') x = margin;
+  else if (ed.align === 'right') x = W - margin - boxW;
+  else x = (W - boxW) / 2;
+  if (wide && ed.portraitOn && ed.portraitX <= 0.5 && ed.align === 'left') x = W - margin - boxW;
+
+  const words = ed.headline.split(/\s+/).filter(Boolean).map(t => ({
+    text: t, key: t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''), hi: false
+  }));
+  if (!words.length && !ed.sub) return;
+
+  const hlSet = new Set((state.analysis && state.analysis.keywords) ? state.analysis.keywords.map(k => k.toLowerCase()) : []);
+  const anyHi = words.some(w => hlSet.has(w.key));
+  words.forEach((w, i) => { w.hi = anyHi ? hlSet.has(w.key) : i === words.length - 1; });
+
+  // Headline size fit (max 4 lines, inside the box).
+  const minSide = Math.min(W, H);
+  const maxTextH = H * 0.6;
+  let layout = null;
+  for (let px = Math.round(ed.size * minSide * 1.4); px >= minSide * 0.035; px -= 2) {
+    ctx.font = `900 ${px}px ${FONTS[ed.font]}`;
+    const lines = wrapWords(ctx, words, boxW);
+    const lh = px * 1.2;
+    if (lines.length <= 4 && lines.length * lh <= maxTextH && lines.every(l => l.width <= boxW)) {
+      layout = { px, lines, lh };
+      break;
+    }
+  }
+  if (!layout) {
+    const px = Math.round(minSide * 0.04);
+    ctx.font = `900 ${px}px ${FONTS[ed.font]}`;
+    layout = { px, lines: wrapWords(ctx, words, boxW).slice(0, 4), lh: px * 1.2 };
+  }
+
+  // Supporting text (max 2 lines)
+  let sub = null;
+  if (ed.sub) {
+    for (let px = Math.round(layout.px * 0.42); px >= 14; px -= 2) {
+      ctx.font = `700 ${px}px ${FONTS[ed.font]}`;
+      const lines = wrapWords(ctx, ed.sub.split(/\s+/).filter(Boolean).map(t => ({ text: t })), boxW);
+      if (lines.length <= 2 && lines.every(l => l.width <= boxW)) { sub = { px, lines, lh: px * 1.25 }; break; }
+    }
+  }
+
+  const headH = layout.lines.length * layout.lh;
+  const subH = sub ? sub.lines.length * sub.lh + layout.px * 0.2 : 0;
+  const total = headH + subH;
+
+  let y;
+  if (ed.textPos === 'top') y = margin;
+  else if (ed.textPos === 'bottom') y = H - margin - total;
+  else y = (H - total) / 2;
+  y += ed.textOffset / 100 * H;
+  y = Math.max(margin, Math.min(H - margin - total, y));
+
+  // Headline
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.font = `900 ${layout.px}px ${FONTS[ed.font]}`;
+  const space = ctx.measureText(' ').width;
+  let by = y + layout.px * 0.95;
+  layout.lines.forEach(line => {
+    const offset = ed.align === 'center' ? (boxW - line.width) / 2 : ed.align === 'right' ? (boxW - line.width) : 0;
+    let cx = x + offset;
+    line.words.forEach(w => {
+      const ww = ctx.measureText(w.text).width;
+      paintWord(ctx, w.text, cx, by, ww, layout.px, w.hi, ed);
+      cx += ww + space;
+    });
+    by += layout.lh;
+  });
+
+  // Supporting text
+  if (sub) {
+    let sy = y + headH + layout.px * 0.2 + sub.px * 0.95;
+    ctx.font = `700 ${sub.px}px ${FONTS[ed.font]}`;
+    sub.lines.forEach(line => {
+      const text = line.words.map(w => w.text).join(' ');
+      const offset = ed.align === 'center' ? (boxW - line.width) / 2 : ed.align === 'right' ? (boxW - line.width) : 0;
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = sub.px * 0.4;
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = Math.max(3, sub.px * 0.14);
+      ctx.strokeText(text, x + offset, sy);
+      ctx.fillStyle = ed.subColor;
+      ctx.fillText(text, x + offset, sy);
+      ctx.restore();
+      sy += sub.lh;
+    });
+  }
+}
+
+/* Renders the full composition for the current format. Returns a canvas of exactly fmt.w x fmt.h. */
+function renderComposition() {
+  const W = state.fmt.w, H = state.fmt.h;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const ed = state.ed;
+  const style = STYLES[state.styleKey || 'bold'];
+  const emotion = state.analysis ? state.analysis.emotion.primary : 'happy';
+
+  drawBackground(ctx, W, H, ed, style);
+  drawDecorations(ctx, W, H, { deco: ed.deco }, style.accent);
+  drawPortrait(ctx, W, H, ed, style.accent, emotion);
+  drawText(ctx, W, H, ed, emotion, null);
+  return canvas;
+}
+
+let previewCanvas = null;
+function scheduleRender() {
+  clearTimeout(state.renderTimer);
+  state.renderTimer = setTimeout(renderNow, 120);
+}
+function renderNow() {
+  try {
+    const out = renderComposition();
+    const shown = $('preview');
+    shown.width = out.width; shown.height = out.height;
+    shown.getContext('2d').drawImage(out, 0, 0);
+    previewCanvas = out;
+    $('info').textContent = `${state.fmt.label} · ${state.fmt.w} × ${state.fmt.h} px · ${state.bg ? 'AI background' : 'design background'}${state.current ? '' : ' · add a photo to show the portrait'}`;
+  } catch (err) {
+    toast('Preview failed: ' + err.message, 'error');
+  }
+}
+
+/* =====================================================================
+   EDITOR SYNC
+   ===================================================================== */
+function syncEditToState() {
+  const ed = state.ed;
+  ed.headline = $('edHeadline').value.trim().toUpperCase();
+  ed.sub = $('edSub').value.trim();
+}
+
+function syncEditUI() {
+  const ed = state.ed;
+  $('edFont').value = ed.font;
+  $('edAlign').value = ed.align;
+  $('edTextStyle').value = ed.textStyle;
+  $('edTextPos').value = ed.textPos;
+  $('edDeco').value = ed.deco;
+  $('edTextColor').value = ed.textColor;
+  $('edHlColor').value = ed.hl;
+  $('edBgFit').value = ed.bgFit;
+  $('edFilter').value = ed.filterKey;
+  $('edSize').value = Math.round(ed.size * 100);
+  $('oSize').textContent = Math.round(ed.size * 100);
+  $('edTextOffset').value = ed.textOffset;
+  $('oTextOffset').textContent = ed.textOffset;
+  $('edPortraitOn').checked = ed.portraitOn;
+  $('edPScale').value = Math.round(ed.portraitScale * 100);
+  $('oPScale').textContent = Math.round(ed.portraitScale * 100) + '%';
+  $('edPX').value = Math.round(ed.portraitX * 100);
+  $('oPX').textContent = Math.round(ed.portraitX * 100) + '%';
+  $('edPY').value = Math.round(ed.portraitY * 100);
+  $('oPY').textContent = Math.round(ed.portraitY * 100) + '%';
+  $('edBgPos').value = ed.bgX + ',' + ed.bgY;
+  $('edStyle').value = state.styleKey || 'bold';
+}
+
+function applyStyle(key) {
+  const s = STYLES[key];
+  state.styleKey = key;
+  state.ed.textColor = s.textColor;
+  state.ed.hl = s.hl;
+  state.ed.outline = s.outline;
+  state.ed.textStyle = s.textStyle;
+  state.ed.deco = s.deco;
+  state.ed.font = s.font;
+  syncEditUI();
+}
+
+function bindEditor() {
+  const set = (k, v) => { state.ed[k] = v; scheduleRender(); };
+  $('edHeadline').addEventListener('input', () => { syncEditToState(); scheduleRender(); });
+  $('edSub').addEventListener('input', () => { syncEditToState(); scheduleRender(); });
+  $('edStyle').addEventListener('change', e => { applyStyle(e.target.value); scheduleRender(); });
+  $('edFont').addEventListener('change', e => set('font', e.target.value));
+  $('edAlign').addEventListener('change', e => set('align', e.target.value));
+  $('edTextStyle').addEventListener('change', e => set('textStyle', e.target.value));
+  $('edTextPos').addEventListener('change', e => set('textPos', e.target.value));
+  $('edDeco').addEventListener('change', e => set('deco', e.target.value));
+  $('edTextColor').addEventListener('input', e => set('textColor', e.target.value));
+  $('edHlColor').addEventListener('input', e => set('hl', e.target.value));
+  $('edBgFit').addEventListener('change', e => set('bgFit', e.target.value));
+  $('edFilter').addEventListener('change', e => set('filterKey', e.target.value));
+  $('edBgPos').addEventListener('change', e => {
+    const [x, y] = e.target.value.split(',').map(Number);
+    state.ed.bgX = x; state.ed.bgY = y; scheduleRender();
+  });
+  $('edSize').addEventListener('input', e => { state.ed.size = Number(e.target.value) / 100; $('oSize').textContent = e.target.value; scheduleRender(); });
+  $('edTextOffset').addEventListener('input', e => { state.ed.textOffset = Number(e.target.value); $('oTextOffset').textContent = e.target.value; scheduleRender(); });
+  $('edPortraitOn').addEventListener('change', e => set('portraitOn', e.target.checked));
+  $('edPScale').addEventListener('input', e => { state.ed.portraitScale = Number(e.target.value) / 100; $('oPScale').textContent = e.target.value + '%'; scheduleRender(); });
+  $('edPX').addEventListener('input', e => { state.ed.portraitX = Number(e.target.value) / 100; $('oPX').textContent = e.target.value + '%'; scheduleRender(); });
+  $('edPY').addEventListener('input', e => { state.ed.portraitY = Number(e.target.value) / 100; $('oPY').textContent = e.target.value + '%'; scheduleRender(); });
+}
+
+/* =====================================================================
+   UI STATE
+   ===================================================================== */
+function updateUI() {
+  const cur = state.current;
+  const live = !!state.stream;
+  const thumb = $('portraitThumb');
+  if (cur && !live) { thumb.src = cur.dataUrl; thumb.classList.remove('hidden'); }
+  else thumb.classList.add('hidden');
+  $('camera').classList.toggle('hidden', !live);
+  $('camEmpty').classList.toggle('hidden', !!cur || live);
+  $('captureRow').classList.toggle('hidden', !live);
+  $('cameraBtn').textContent = live ? 'Close camera' : 'Camera';
+
+  $('savedBox').textContent = state.saved
+    ? 'Saved on this device on ' + new Date(state.saved.savedAt).toLocaleDateString() + '.'
+    : 'No saved selfie yet.';
+  $('useSavedBtn').disabled = !state.saved;
+  $('deleteSavedBtn').disabled = !state.saved;
+  $('saveCurrentBtn').disabled = !cur;
+
+  setStatus('portraitStatus', cur && cur.cutout ? 'ok' : '',
+    cur ? (cur.cutout ? '✓ Photo ready. Background removed on your device.' : 'Processing photo…')
+        : 'Add a photo to continue.');
+  setStatus('exprStatus', state.expr ? 'ok' : '',
+    state.expr ? '✓ Expression photo added (used only if you choose it).' : 'No expression photo (optional).');
+  if (!state.bg) setStatus('bgStatus', '', 'No AI background yet. Click "Create thumbnail" or "Regenerate background".');
+}
+
+/* =====================================================================
+   MAIN ACTIONS
+   ===================================================================== */
+async function ensureAnalysis() {
+  const key = getTitle() + '|' + $('topicInput').value.trim() + '|' + $('keywordInput').value.trim();
+  if (!state.analysis || state.analysisKey !== key) await analyzeText();
+  return state.analysis;
+}
+
+async function createThumbnail() {
+  if (state.busy) return;
+  if (getTitle().length < 2) { toast('Enter a video title first.', 'error'); return; }
+  state.busy = true;
+  $('genAllBtn').disabled = true;
+  try {
+    const analysis = await ensureAnalysis();
+    // Only request a new background if none exists yet (no extra API calls).
+    if (!state.bg) {
+      if (!isBackendReady()) toast('Backend URL not set. Using a design background.', 'warn', 4500);
+      else await requestBackground(analysis.prompt);
+    }
+    syncEditToState();
+    scheduleRender();
+    toast('Thumbnail updated. Adjust text or layout, then download.', 'success', 3000);
+  } catch (err) {
+    toast('Could not create the thumbnail: ' + err.message, 'error');
+  } finally {
+    state.busy = false;
+    $('genAllBtn').disabled = false;
+    hideOverlay();
+  }
+}
+
+async function regenerateBackground() {
+  if (state.busy) return;
+  if (!isBackendReady()) { toast('Backend URL not set.', 'warn'); return; }
+  state.busy = true;
+  try {
+    const analysis = await ensureAnalysis();
+    const ok = await requestBackground(analysis.prompt + ' Variation ' + Date.now().toString(36).slice(-4) + '.');
+    if (ok) scheduleRender();
+  } finally {
+    state.busy = false;
+  }
+}
+
+/** Clears temporary images. The saved selfie is kept unless the user deletes it. */
+function clearTemporary() {
+  if (!confirm('Clear temporary images? Your saved selfie is kept.')) return;
+  state.bg = null;
+  state.expr = null;
+  if (state.current && state.current.source !== 'saved') state.current = null;
+  if (state.current && state.current.source === 'saved') state.current.cutout = null;
+  stopCamera();
+  const shown = $('preview');
+  shown.getContext('2d').clearRect(0, 0, shown.width, shown.height);
+  previewCanvas = null;
+  $('info').textContent = 'Temporary images cleared.';
+  updateUI();
+  toast('Temporary images cleared.', 'info');
+}
+
+function download(mime, ext, quality) {
+  if (!state.fmt || !state.fmt.w) return;
+  const out = renderComposition();
+  out.toBlob(blob => {
+    if (!blob) { toast('Export failed. Try again.', 'error'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug(getTitle() || 'image')}-${state.fmt.id}-${state.fmt.w}x${state.fmt.h}.${ext}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast(`Downloaded ${ext.toUpperCase()} (${state.fmt.w} × ${state.fmt.h}).`, 'success');
+    out.width = 0; out.height = 0;
+  }, mime, quality);
+}
+
+/* =====================================================================
+   EVENTS AND INIT
+   ===================================================================== */
+function bindEvents() {
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => renderPlatform(t.dataset.platform)));
+  $('applyCustomBtn').addEventListener('click', applyCustom);
+
+  $('titleInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); analyzeText(); } });
+  $('analyzeBtn').addEventListener('click', analyzeText);
+
+  $('uploadInput').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast('Please choose an image file.', 'error'); return; }
+    if (file.size > MAX_UPLOAD_BYTES) { toast('Image too large (max 25 MB).', 'error'); return; }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImage(url);
+      await setCurrent(compressToJpeg(img), 'upload');
+    } catch (err) {
+      toast('Could not read this image.', 'error');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  });
+
+  $('cameraBtn').addEventListener('click', () => (state.stream ? stopCamera() : startCamera()));
+  $('captureBtn').addEventListener('click', captureCamera);
+  $('stopCamBtn').addEventListener('click', stopCamera);
+  $('saveCurrentBtn').addEventListener('click', saveCurrent);
+  $('useSavedBtn').addEventListener('click', useSaved);
+  $('deleteSavedBtn').addEventListener('click', deleteSaved);
+  $('replaceSavedBtn').addEventListener('click', () => $('uploadInput').click());
+
+  $('exprUpload').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    const url = URL.createObjectURL(file);
+    try { await setExpression(compressToJpeg(await loadImage(url))); }
+    finally { URL.revokeObjectURL(url); }
+  });
+  $('exprClearBtn').addEventListener('click', () => { state.expr = null; updateUI(); });
+
+  $('genAllBtn').addEventListener('click', createThumbnail);
+  $('regenBgBtn').addEventListener('click', regenerateBackground);
+  $('clearTempBtn').addEventListener('click', clearTemporary);
+
+  $('dlPngBtn').addEventListener('click', () => download('image/png', 'png'));
+  $('dlJpgBtn').addEventListener('click', () => download('image/jpeg', 'jpg', 0.92));
+
+  bindEditor();
+  window.addEventListener('pagehide', stopCamera);
+}
+
+async function init() {
+  bindEvents();
+  renderPlatform('instagram');
+  await loadSaved();
+  updateUI();
+  applyStyle('bold');
+  checkBackend();
+  scheduleRender();
+}
+
+init();
+})();
+</script>
+</body>
+</html>
